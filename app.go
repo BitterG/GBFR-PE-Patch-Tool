@@ -960,6 +960,7 @@ type CurrencyInfo struct {
 	Offset  uint64 `json:"offset"`
 	Address uint64 `json:"address"`
 	Value   int32  `json:"value"`
+	Error   string `json:"error,omitempty"`
 }
 
 type currencyDef struct {
@@ -1441,7 +1442,7 @@ func (a *App) CharaSetAll(value int) (int, error) {
 	return modified, nil
 }
 
-func (a *App) currencyAddress(def currencyDef) (uintptr, error) {
+func (a *App) currencyAddress(def currencyDef, resolveRoot func() (uintptr, error)) (uintptr, error) {
 	if a.hProcess == 0 || a.moduleBase == 0 {
 		return 0, fmt.Errorf("未连接游戏进程")
 	}
@@ -1452,7 +1453,7 @@ func (a *App) currencyAddress(def currencyDef) (uintptr, error) {
 		// 链式资源（cp 等独立指针链）
 		return a.resolvePointerChain(def.RVA, def.Offsets, def.Name)
 	}
-	root, err := a.currencyRootAOB()
+	root, err := resolveRoot()
 	if err != nil {
 		return 0, err
 	}
@@ -1541,11 +1542,7 @@ func (a *App) resolvePointerChain(rva uintptr, offsets []uintptr, name string) (
 	return addr, nil
 }
 
-func (a *App) readCurrency(def currencyDef) (CurrencyInfo, error) {
-	addr, err := a.currencyAddress(def)
-	if err != nil {
-		return CurrencyInfo{}, err
-	}
+func (a *App) readCurrency(def currencyDef, addr uintptr) (CurrencyInfo, error) {
 	var value int32
 	if err := readProcessMemory(a.hProcess, addr, unsafe.Pointer(&value), unsafe.Sizeof(value)); err != nil {
 		return CurrencyInfo{}, fmt.Errorf("读取%s失败: %w", def.Name, err)
@@ -1553,15 +1550,25 @@ func (a *App) readCurrency(def currencyDef) (CurrencyInfo, error) {
 	return CurrencyInfo{ID: def.ID, Name: def.Name, RVA: uint64(def.RVA), Offset: uint64(def.Offset), Address: uint64(addr), Value: value}, nil
 }
 
-// CurrencyGetAll reads all supported currency values from stable pointer paths.
+// CurrencyGetAll reports unavailable currencies individually, since some resources
+// only exist in specific game modes.
 func (a *App) CurrencyGetAll() ([]CurrencyInfo, error) {
+	if a.hProcess == 0 || a.moduleBase == 0 {
+		return nil, fmt.Errorf("未连接游戏进程")
+	}
+	resolveRoot := sync.OnceValues(a.currencyRootAOB)
 	result := make([]CurrencyInfo, 0, len(currencyDefs))
 	for _, def := range currencyDefs {
-		info, err := a.readCurrency(def)
-		if err != nil {
-			return nil, err
+		addr, err := a.currencyAddress(def, resolveRoot)
+		if err == nil {
+			info, readErr := a.readCurrency(def, addr)
+			if readErr == nil {
+				result = append(result, info)
+				continue
+			}
+			err = readErr
 		}
-		result = append(result, info)
+		result = append(result, CurrencyInfo{ID: def.ID, Name: def.Name, Error: err.Error()})
 	}
 	return result, nil
 }
@@ -1576,7 +1583,7 @@ func (a *App) CurrencySetOne(id string, value int) (CurrencyInfo, error) {
 		if def.ID != id {
 			continue
 		}
-		addr, err := a.currencyAddress(def)
+		addr, err := a.currencyAddress(def, a.currencyRootAOB)
 		if err != nil {
 			return CurrencyInfo{}, err
 		}
@@ -1584,7 +1591,14 @@ func (a *App) CurrencySetOne(id string, value int) (CurrencyInfo, error) {
 		if err := writeProcessMemory(a.hProcess, addr, unsafe.Pointer(&newVal), unsafe.Sizeof(newVal)); err != nil {
 			return CurrencyInfo{}, fmt.Errorf("写入%s失败: %w", def.Name, err)
 		}
-		return a.readCurrency(def)
+		updated, err := a.readCurrency(def, addr)
+		if err != nil {
+			return CurrencyInfo{}, err
+		}
+		if updated.Value != newVal {
+			return CurrencyInfo{}, fmt.Errorf("%s写入后读回值为 %d，预期为 %d，请刷新后重试", def.Name, updated.Value, newVal)
+		}
+		return updated, nil
 	}
 	return CurrencyInfo{}, fmt.Errorf("未知货币: %s", id)
 }
