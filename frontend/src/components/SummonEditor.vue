@@ -77,13 +77,30 @@ function rarityLabel(item) {
   const cost = typeByHash.value.get(item.typeHash)?.cost
   return rarityLabelsByCost[cost] || String(item.rank)
 }
+const SUMMON_MAIN_TRAIT_MAX_LEVEL = 15
+
 function parseHash(value, label) {
   const text = String(value).trim()
   const parsed = /^0x/i.test(text) ? Number.parseInt(text, 16) : Number.parseInt(text, 10)
   if (!Number.isInteger(parsed) || parsed < 0 || parsed > 0xFFFFFFFF) throw new Error(t('wrightstone.summon.errors.unsignedInteger', { label }))
   return parsed >>> 0
 }
-function traitMax(hash) { return traitByHash.value.get(parseHash(hash, t('wrightstone.summon.fields.mainTrait')))?.maxLevel || 999 }
+function traitMax(hash) {
+  let parsed
+  try {
+    parsed = parseHash(hash, t('wrightstone.summon.fields.mainTrait'))
+  } catch {
+    return SUMMON_MAIN_TRAIT_MAX_LEVEL
+  }
+  const maxLevel = traitByHash.value.get(parsed)?.maxLevel
+  return Number.isInteger(maxLevel) && maxLevel > 0 ? Math.min(maxLevel, SUMMON_MAIN_TRAIT_MAX_LEVEL) : SUMMON_MAIN_TRAIT_MAX_LEVEL
+}
+
+watch(() => edit.mainTraitHash, (hash) => {
+  const max = traitMax(hash)
+  const parsed = Number.parseInt(edit.mainTraitLevel, 10)
+  if (Number.isInteger(parsed) && parsed > max) edit.mainTraitLevel = String(max)
+})
 
 function load() {
   loading.value = true

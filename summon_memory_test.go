@@ -55,6 +55,23 @@ func TestSummonGetOptionsIncludesTier3SubParamsAndNewSummonTypes(t *testing.T) {
 		}
 	}
 
+	traitsByHash := make(map[uint32]SummonOption, len(opts.Traits))
+	for _, item := range opts.Traits {
+		if item.MaxLevel <= 0 || item.MaxLevel > summonMainTraitMaxLevel {
+			t.Errorf("trait 0x%08X MaxLevel = %d, want 1..%d", item.Hash, item.MaxLevel, summonMainTraitMaxLevel)
+		}
+		traitsByHash[item.Hash] = item
+	}
+	if got, ok := traitsByHash[0x50079A1C]; !ok || got.MaxLevel != summonMainTraitMaxLevel {
+		t.Errorf("ATK trait 0x50079A1C = (%+v, %v), want MaxLevel=%d", got, ok, summonMainTraitMaxLevel)
+	}
+	if got, ok := traitsByHash[0x89C66ACB]; !ok || got.MaxLevel != 5 {
+		t.Errorf("Sumo Force trait 0x89C66ACB = (%+v, %v), want MaxLevel=5", got, ok)
+	}
+	if got, ok := traitsByHash[0x9AD8B5E6]; !ok || got.MaxLevel != 6 {
+		t.Errorf("Seven Net trait 0x9AD8B5E6 = (%+v, %v), want MaxLevel=6", got, ok)
+	}
+
 	subByHash := make(map[uint32]SummonOption, len(opts.SubParams))
 	for _, item := range opts.SubParams {
 		if _, dup := subByHash[item.Hash]; dup {
@@ -67,24 +84,23 @@ func TestSummonGetOptionsIncludesTier3SubParamsAndNewSummonTypes(t *testing.T) {
 	}
 
 	wantTier3 := []struct {
-		hash       uint32
-		nameEn     string
-		isPercent  bool
-		maxLevel   int
-		noticeCap  float64 // values[2]
-		tableMax   float64 // values[9]
+		hash      uint32
+		nameEn    string
+		isPercent bool
+		maxLevel  int
+		noticeCap float64
 	}{
-		{0x1C02614A, "Attack Power Up ★★", false, 9, 4000, 7500},
-		{0xFE898CD5, "Critical Hit Rate Up ★★", true, 9, 40, 75},
-		{0x60684F1B, "Stun Power Up ★★", false, 9, 2.2, 3},
-		{0x31AE119A, "Skill Damage Up ★★", true, 9, 40, 75},
-		{0x61D46BE4, "Skybound Art Damage Up ★★", true, 9, 40, 75},
-		{0x6851EBAE, "Chain Burst Damage Up ★★", true, 9, 120, 200},
-		{0x36A671FF, "Normal Attack Damage Cap Up ★★", true, 9, 120, 200},
-		{0xD59642C4, "Skill Damage Cap Up ★★", true, 9, 120, 200},
-		{0x9EEADC57, "Skybound Art Damage Cap Up ★★", true, 9, 120, 200},
-		{0x2C0785CC, "Health Up ★★", false, 9, 6000, 10000},
-		{0x61D16DE9, "Healing Cap Up ★★", true, 9, 85, 120},
+		{0x1C02614A, "Attack Power Up ★★", false, 2, 4000},
+		{0xFE898CD5, "Critical Hit Rate Up ★★", true, 2, 40},
+		{0x60684F1B, "Stun Power Up ★★", false, 2, 2.2},
+		{0x31AE119A, "Skill Damage Up ★★", true, 2, 40},
+		{0x61D46BE4, "Skybound Art Damage Up ★★", true, 2, 40},
+		{0x6851EBAE, "Chain Burst Damage Up ★★", true, 2, 120},
+		{0x36A671FF, "Normal Attack Damage Cap Up ★★", true, 2, 120},
+		{0xD59642C4, "Skill Damage Cap Up ★★", true, 2, 120},
+		{0x9EEADC57, "Skybound Art Damage Cap Up ★★", true, 2, 120},
+		{0x2C0785CC, "Health Up ★★", false, 2, 6000},
+		{0x61D16DE9, "Healing Cap Up ★★", true, 2, 85},
 	}
 
 	for _, tc := range wantTier3 {
@@ -101,16 +117,16 @@ func TestSummonGetOptionsIncludesTier3SubParamsAndNewSummonTypes(t *testing.T) {
 		if got.MaxLevel != tc.maxLevel {
 			t.Errorf("sub-param 0x%08X MaxLevel = %d, want %d", tc.hash, got.MaxLevel, tc.maxLevel)
 		}
+		if len(got.Values) != 3 {
+			t.Errorf("sub-param 0x%08X len(Values) = %d, want 3", tc.hash, len(got.Values))
+		}
 		if got.Values[2] != tc.noticeCap {
 			t.Errorf("sub-param 0x%08X Values[2] = %v, want %v", tc.hash, got.Values[2], tc.noticeCap)
-		}
-		if got.Values[tc.maxLevel] != tc.tableMax {
-			t.Errorf("sub-param 0x%08X Values[%d] = %v, want %v", tc.hash, tc.maxLevel, got.Values[tc.maxLevel], tc.tableMax)
 		}
 	}
 }
 
-func TestValidateSummonUpdateEnforcesSubParamMaxLevel(t *testing.T) {
+func TestValidateSummonUpdateEnforcesSubParamAndMainTraitMaxLevel(t *testing.T) {
 	app := &App{}
 	tier3Hashes := []uint32{
 		0x1C02614A, 0xFE898CD5, 0x60684F1B, 0x31AE119A,
@@ -120,8 +136,8 @@ func TestValidateSummonUpdateEnforcesSubParamMaxLevel(t *testing.T) {
 
 	for _, h := range tier3Hashes {
 		max, ok := app.summonSubParamMaxLevel(h)
-		if !ok || max != 9 {
-			t.Fatalf("summonSubParamMaxLevel(0x%08X) = (%d, %v), want (9, true)", h, max, ok)
+		if !ok || max != 2 {
+			t.Fatalf("summonSubParamMaxLevel(0x%08X) = (%d, %v), want (2, true)", h, max, ok)
 		}
 
 		valid := SummonUpdate{
@@ -130,19 +146,33 @@ func TestValidateSummonUpdateEnforcesSubParamMaxLevel(t *testing.T) {
 			MainTraitHash:  0x50079A1C,
 			SubParamHash:   h,
 			MainTraitLevel: 15,
-			SubParamLevel:  uint32(max),
+			SubParamLevel:  2,
 			Rank:           3,
 		}
 		if err := app.validateSummonUpdate(valid); err != nil {
-			t.Errorf("validateSummonUpdate(0x%08X, level=%d) unexpected error: %v", h, max, err)
+			t.Errorf("validateSummonUpdate(0x%08X, level=2) unexpected error: %v", h, err)
 		}
 
 		over := valid
-		over.SubParamLevel = uint32(max + 1)
+		over.SubParamLevel = 3
 		err := app.validateSummonUpdate(over)
 		if err == nil || !strings.Contains(err.Error(), "副参数等级超出上限") {
-			t.Errorf("validateSummonUpdate(0x%08X, level=%d) = %v, want sub-param max-level error", h, over.SubParamLevel, err)
+			t.Errorf("validateSummonUpdate(0x%08X, level=3) = %v, want sub-param max-level error", h, err)
 		}
+	}
+
+	// Main trait cap: 15 allowed, 16 rejected; lower-cap skills enforce their own max.
+	if err := app.validateSummonUpdate(SummonUpdate{Index: 0, TypeHash: 0x5586721F, MainTraitHash: 0x50079A1C, MainTraitLevel: 15}); err != nil {
+		t.Errorf("MainTraitLevel=15 unexpected error: %v", err)
+	}
+	if err := app.validateSummonUpdate(SummonUpdate{Index: 0, TypeHash: 0x5586721F, MainTraitHash: 0x50079A1C, MainTraitLevel: 16}); err == nil || !strings.Contains(err.Error(), "主因子等级超出上限") {
+		t.Errorf("MainTraitLevel=16 = %v, want main-trait max-level error", err)
+	}
+	if err := app.validateSummonUpdate(SummonUpdate{Index: 0, TypeHash: 0x5586721F, MainTraitHash: 0x89C66ACB, MainTraitLevel: 5}); err != nil {
+		t.Errorf("Sumo Force MainTraitLevel=5 unexpected error: %v", err)
+	}
+	if err := app.validateSummonUpdate(SummonUpdate{Index: 0, TypeHash: 0x5586721F, MainTraitHash: 0x89C66ACB, MainTraitLevel: 6}); err == nil || !strings.Contains(err.Error(), "主因子等级超出上限") {
+		t.Errorf("Sumo Force MainTraitLevel=6 = %v, want main-trait max-level error", err)
 	}
 
 	if err := app.validateSummonUpdate(SummonUpdate{Index: 0, TypeHash: 0x5586721F, MainTraitLevel: math.MaxInt32 + 1}); err == nil {

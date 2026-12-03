@@ -9,11 +9,12 @@ import (
 )
 
 const (
-	summonInventoryPtrRVA = 0x7C23F48
-	summonRecordsOffset   = 0xC40
-	summonRecordSize      = 0x1C
-	summonMaxRecords      = 1000
-	summonInvalidTypeHash = 0x887AE0B0
+	summonInventoryPtrRVA   = 0x7C23F48
+	summonRecordsOffset     = 0xC40
+	summonRecordSize        = 0x1C
+	summonMaxRecords        = 1000
+	summonInvalidTypeHash   = 0x887AE0B0
+	summonMainTraitMaxLevel = 15
 	// 保存函数不再硬编码 RVA：与 sigil/wrightstone 共用 item_save_memory.go 的
 	// resolveItemSaveFunction()（AOB 特征 `55 48 83 EC 60 48 8D 6C 24 60 ...` 唯一命中），
 	// 游戏版本更新后自动适配。历史值：2.0.2/2.0.3 = 0x796E60，2.0.4 = 0x797E00。
@@ -124,7 +125,7 @@ func (a *App) SummonGetOptions() (SummonOptions, error) {
 	for _, item := range skills.Skills {
 		hash, err := ParseHashHex(item.Hash)
 		if err == nil {
-			options.Traits = append(options.Traits, SummonOption{Hash: hash, Name: item.DisplayName, NameEn: item.DisplayNameEn, MaxLevel: item.MaxLevel})
+			options.Traits = append(options.Traits, SummonOption{Hash: hash, Name: item.DisplayName, NameEn: item.DisplayNameEn, MaxLevel: capSummonMainTraitMaxLevel(item.MaxLevel)})
 		}
 	}
 	for _, item := range subParams.SubParams {
@@ -141,6 +142,27 @@ func (a *App) SummonGetOptions() (SummonOptions, error) {
 		}
 	}
 	return options, nil
+}
+
+func capSummonMainTraitMaxLevel(maxLevel int) int {
+	if maxLevel <= 0 || maxLevel > summonMainTraitMaxLevel {
+		return summonMainTraitMaxLevel
+	}
+	return maxLevel
+}
+
+func (a *App) summonMainTraitMaxLevelForHash(hash uint32) int {
+	var skills summonSkillFile
+	if err := json.Unmarshal(summonSkillsJSON, &skills); err != nil {
+		return summonMainTraitMaxLevel
+	}
+	for _, item := range skills.Skills {
+		h, err := ParseHashHex(item.Hash)
+		if err == nil && h == hash {
+			return capSummonMainTraitMaxLevel(item.MaxLevel)
+		}
+	}
+	return summonMainTraitMaxLevel
 }
 
 func (a *App) summonSubParamMaxLevel(hash uint32) (int, bool) {
@@ -210,6 +232,9 @@ func (a *App) validateSummonUpdate(item SummonUpdate) error {
 	}
 	if item.MainTraitLevel > math.MaxInt32 || item.SubParamLevel > math.MaxInt32 {
 		return fmt.Errorf("召唤石等级或副参数等级超出范围")
+	}
+	if max := a.summonMainTraitMaxLevelForHash(item.MainTraitHash); item.MainTraitLevel > uint32(max) {
+		return fmt.Errorf("主因子等级超出上限，应为 0 到 %d", max)
 	}
 	// 副参数等级是档位索引(0~maxLevel), 超出会越界读到相邻档位表导致数值溢出, 按该副参数上限钳制。
 	if item.SubParamHash != 0 {
