@@ -1694,10 +1694,31 @@ type InfiniteChallengeStatus struct {
 }
 
 var (
-	infiniteChallengePattern = []byte{0x41, 0xFF, 0, 0xB2, 0, 0xE9}
-	infiniteChallengeMask    = []bool{true, true, false, true, false, true}
-	infiniteChallengeOrig    = []byte{0x41, 0xFF, 0xC0}
-	infiniteChallengePatch   = []byte{0x90, 0x90, 0x90}
+	// ControllerResultReward::slot[28] (sub_143173AE0, RVA 0x3173CA5):
+	//   FF C2             inc edx            ; 挑战计数 +1（目标 2 字节 NOP）
+	//   31 C9             xor ecx, ecx
+	//   84 C0             test al, al
+	//   0F 44 D1          cmovz edx, ecx
+	//   88 87 DC 05 00 00 mov [rdi+5DCh], al
+	//   89 97 E0 05 00 00 mov [rdi+5E0h], edx
+	infiniteChallengePattern = []byte{
+		0xFF, 0xC2,
+		0x31, 0xC9,
+		0x84, 0xC0,
+		0x0F, 0x44, 0xD1,
+		0x88, 0x87, 0x00, 0x00, 0x00, 0x00,
+		0x89, 0x97, 0x00, 0x00, 0x00, 0x00,
+	}
+	infiniteChallengeMask = []bool{
+		true, true,
+		true, true,
+		true, true,
+		true, true, true,
+		true, true, false, false, false, false,
+		true, true, false, false, false, false,
+	}
+	infiniteChallengeOrig  = []byte{0xFF, 0xC2}
+	infiniteChallengePatch = []byte{0x90, 0x90}
 )
 
 func (a *App) InfiniteChallengeGetStatus() (InfiniteChallengeStatus, error) {
@@ -1731,9 +1752,17 @@ func (a *App) InfiniteChallengeSetEnabled(enabled bool) (InfiniteChallengeStatus
 
 func (a *App) infiniteChallengeAddress() (uintptr, error) {
 	if a.infiniteChallengeAddr != 0 {
-		return a.infiniteChallengeAddr, nil
+		if _, err := a.readInfiniteChallengeStatus(a.infiniteChallengeAddr); err == nil {
+			return a.infiniteChallengeAddr, nil
+		}
+		a.infiniteChallengeAddr = 0
 	}
 	addr, err := a.scanPatternUnique(infiniteChallengePattern, infiniteChallengeMask, "无限挑战特征")
+	if err != nil {
+		patchedPattern := append([]byte(nil), infiniteChallengePattern...)
+		copy(patchedPattern, infiniteChallengePatch)
+		addr, err = a.scanPatternUnique(patchedPattern, infiniteChallengeMask, "已启用无限挑战特征")
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -1742,17 +1771,24 @@ func (a *App) infiniteChallengeAddress() (uintptr, error) {
 }
 
 func (a *App) readInfiniteChallengeStatus(addr uintptr) (InfiniteChallengeStatus, error) {
-	buf := make([]byte, len(infiniteChallengeOrig))
+	buf := make([]byte, len(infiniteChallengePattern))
 	if err := readProcessMemory(a.hProcess, addr, unsafe.Pointer(&buf[0]), uintptr(len(buf))); err != nil {
 		return InfiniteChallengeStatus{}, fmt.Errorf("读取无限挑战指令失败: %w", err)
 	}
-	if !bytesEqual(buf, infiniteChallengeOrig) && !bytesEqual(buf, infiniteChallengePatch) {
+	knownInstruction := bytesEqual(buf[:len(infiniteChallengeOrig)], infiniteChallengeOrig) ||
+		bytesEqual(buf[:len(infiniteChallengePatch)], infiniteChallengePatch)
+	for index := len(infiniteChallengeOrig); index < len(infiniteChallengePattern); index++ {
+		if infiniteChallengeMask[index] && buf[index] != infiniteChallengePattern[index] {
+			knownInstruction = false
+		}
+	}
+	if !knownInstruction {
 		return InfiniteChallengeStatus{}, fmt.Errorf("无限挑战指令字节异常: %s", bytesToHex(buf))
 	}
 	return InfiniteChallengeStatus{
 		RVA:          uint64(addr - a.moduleBase),
-		Enabled:      bytesEqual(buf, infiniteChallengePatch),
-		CurrentBytes: bytesToHex(buf),
+		Enabled:      bytesEqual(buf[:len(infiniteChallengePatch)], infiniteChallengePatch),
+		CurrentBytes: bytesToHex(buf[:len(infiniteChallengeOrig)]),
 	}, nil
 }
 

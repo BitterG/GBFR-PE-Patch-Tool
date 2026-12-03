@@ -1748,10 +1748,31 @@ type InfiniteChallengeStatus struct {
 }
 
 var (
-	infiniteChallengePattern = []byte{0x41, 0xFF, 0x00, 0xB2, 0x00, 0xE9}
-	infiniteChallengeMask    = []bool{true, true, false, true, false, true}
-	infiniteChallengeOrig    = []byte{0x41, 0xFF, 0xC0}
-	infiniteChallengePatch   = []byte{0x90, 0x90, 0x90}
+	// ControllerResultReward::slot[28] (sub_143173AE0, RVA 0x3173CA5):
+	//   FF C2             inc edx            ; 挑战计数 +1（目标 2 字节 NOP）
+	//   31 C9             xor ecx, ecx
+	//   84 C0             test al, al
+	//   0F 44 D1          cmovz edx, ecx
+	//   88 87 DC 05 00 00 mov [rdi+5DCh], al
+	//   89 97 E0 05 00 00 mov [rdi+5E0h], edx
+	infiniteChallengePattern = []byte{
+		0xFF, 0xC2,
+		0x31, 0xC9,
+		0x84, 0xC0,
+		0x0F, 0x44, 0xD1,
+		0x88, 0x87, 0x00, 0x00, 0x00, 0x00,
+		0x89, 0x97, 0x00, 0x00, 0x00, 0x00,
+	}
+	infiniteChallengeMask = []bool{
+		true, true,
+		true, true,
+		true, true,
+		true, true, true,
+		true, true, false, false, false, false,
+		true, true, false, false, false, false,
+	}
+	infiniteChallengeOrig  = []byte{0xFF, 0xC2}
+	infiniteChallengePatch = []byte{0x90, 0x90}
 )
 
 func (a *App) InfiniteChallengeGetStatus() (InfiniteChallengeStatus, error) {
