@@ -8,6 +8,16 @@ if errorlevel 1 exit /b %errorlevel%
 
 echo [2/4] Generating Wails bindings...
 cd /d "%~dp0" || exit /b %errorlevel%
+if not exist "go.sum" (
+	echo Generating go.sum...
+	call go mod tidy
+	if errorlevel 1 exit /b %errorlevel%
+)
+dir /b /a-d "frontend\dist" >nul 2>nul
+if errorlevel 1 (
+	if not exist "frontend\dist" mkdir "frontend\dist"
+	type nul > "frontend\dist\index.html"
+)
 wails generate module
 if errorlevel 1 exit /b %errorlevel%
 
@@ -29,7 +39,7 @@ if errorlevel 1 exit /b %errorlevel%
 
 echo [4/4] Building Wails app...
 cd /d "%~dp0" || exit /b %errorlevel%
-wails build -s
+wails build -s -skipembedcreate
 if errorlevel 1 exit /b %errorlevel%
 
 echo Build complete.
