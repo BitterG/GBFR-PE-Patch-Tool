@@ -37,6 +37,15 @@
       "displayNameEn": "Pyet-A III"
     },
     {
+      "hash": "0x3F572A17",
+      "displayName": "世须良加 · 传说 · 伤害",
+      "baseName": "世须良加",
+      "code": "4600",
+      "cost": 5,
+      "typeName": "伤害",
+      "displayNameEn": "Pyet-A III"
+    },
+    {
       "hash": "0x0B366AD9",
       "displayName": "巨爪焰鳄 · 史诗 · 伤害",
       "baseName": "巨爪焰鳄",
@@ -74,6 +83,15 @@
     },
     {
       "hash": "0x90BD4AC0",
+      "displayName": "路西法 · 传说 · 特殊",
+      "baseName": "路西法",
+      "code": "0000",
+      "cost": 5,
+      "typeName": "特殊",
+      "displayNameEn": "Lucilius"
+    },
+    {
+      "hash": "0x5586721F",
       "displayName": "路西法 · 传说 · 特殊",
       "baseName": "路西法",
       "code": "0000",
@@ -163,6 +181,15 @@
       "displayNameEn": "Lilith"
     },
     {
+      "hash": "0xDCE27D2A",
+      "displayName": "莉莉丝 · 传说 · 特殊",
+      "baseName": "莉莉丝",
+      "code": "4500",
+      "cost": 5,
+      "typeName": "特殊",
+      "displayNameEn": "Lilith"
+    },
+    {
       "hash": "0x0F986ED9",
       "displayName": "罗兰 · 传说 · 特殊",
       "baseName": "罗兰",
@@ -173,6 +200,15 @@
     },
     {
       "hash": "0x81ECEC7F",
+      "displayName": "罗兰 · 传说 · 特殊",
+      "baseName": "罗兰",
+      "code": "0200",
+      "cost": 5,
+      "typeName": "特殊",
+      "displayNameEn": "Rolan"
+    },
+    {
+      "hash": "0x28685874",
       "displayName": "罗兰 · 传说 · 特殊",
       "baseName": "罗兰",
       "code": "0200",
@@ -488,6 +524,15 @@
     },
     {
       "hash": "0x439CDB88",
+      "displayName": "金史莱姆 · 传说 · 支援",
+      "baseName": "金史莱姆",
+      "code": "2100",
+      "cost": 5,
+      "typeName": "支援",
+      "displayNameEn": "Goldslime III"
+    },
+    {
+      "hash": "0x211833B7",
       "displayName": "金史莱姆 · 传说 · 支援",
       "baseName": "金史莱姆",
       "code": "2100",
@@ -883,6 +928,15 @@
       "displayNameEn": "Ancient Dragon III"
     },
     {
+      "hash": "0x7A9DEB3D",
+      "displayName": "远古巨龙 · 传说 · 伤害",
+      "baseName": "远古巨龙",
+      "code": "3900",
+      "cost": 5,
+      "typeName": "伤害",
+      "displayNameEn": "Ancient Dragon III"
+    },
+    {
       "hash": "0x1E6543A3",
       "displayName": "火龙布雷扎莱克 · 史诗 · 伤害",
       "baseName": "火龙布雷扎莱克",
@@ -1009,6 +1063,15 @@
       "displayNameEn": "RadisWhitewyrmIII"
     },
     {
+      "hash": "0x7A3E67C2",
+      "displayName": "白龙拉迪斯 · 传说 · 伤害",
+      "baseName": "白龙拉迪斯",
+      "code": "3e00",
+      "cost": 5,
+      "typeName": "伤害",
+      "displayNameEn": "Radis Whitewyrm III"
+    },
+    {
       "hash": "0x7F8364E5",
       "displayName": "黑龙伊弗欧 · 稀有 · 伤害",
       "baseName": "黑龙伊弗欧",
@@ -1055,6 +1118,15 @@
     },
     {
       "hash": "0x8DB272E5",
+      "displayName": "黑龙伊弗欧 · 传说 · 伤害",
+      "baseName": "黑龙伊弗欧",
+      "code": "3f00",
+      "cost": 5,
+      "typeName": "伤害",
+      "displayNameEn": "Evyl Blackwyrm III"
+    },
+    {
+      "hash": "0xF052977F",
       "displayName": "黑龙伊弗欧 · 传说 · 伤害",
       "baseName": "黑龙伊弗欧",
       "code": "3f00",
@@ -1594,7 +1666,25 @@
       "displayNameEn": "Referee"
     },
     {
+      "hash": "0x2CAC4E75",
+      "displayName": "裁判 · 传说 · 支援",
+      "baseName": "裁判",
+      "code": "5900",
+      "cost": 5,
+      "typeName": "支援",
+      "displayNameEn": "Referee"
+    },
+    {
       "hash": "0x1AB77FDF",
+      "displayName": "猫 · 传说 · 支援",
+      "baseName": "猫",
+      "code": "5f00",
+      "cost": 5,
+      "typeName": "支援",
+      "displayNameEn": "Cat"
+    },
+    {
+      "hash": "0xD62E130B",
       "displayName": "猫 · 传说 · 支援",
       "baseName": "猫",
       "code": "5f00",
@@ -1622,6 +1712,15 @@
     },
     {
       "hash": "0xF28D0E35",
+      "displayName": "小钳蟹 · 传说 · 支援",
+      "baseName": "小钳蟹",
+      "code": "6300",
+      "cost": 5,
+      "typeName": "支援",
+      "displayNameEn": "Wee Pincer III"
+    },
+    {
+      "hash": "0xC2DCA1EF",
       "displayName": "小钳蟹 · 传说 · 支援",
       "baseName": "小钳蟹",
       "code": "6300",
@@ -1684,6 +1783,15 @@
       "displayNameEn": "Wheel of Fate III"
     },
     {
+      "hash": "0x6AA2D611",
+      "displayName": "神谕转轮 · 传说 · 支援",
+      "baseName": "神谕转轮",
+      "code": "6400",
+      "cost": 5,
+      "typeName": "支援",
+      "displayNameEn": "Wheel of Fate III"
+    },
+    {
       "hash": "0x2F15455C",
       "displayName": "别西卜 · 传说 · 特殊",
       "baseName": "别西卜",
@@ -1694,6 +1802,15 @@
     },
     {
       "hash": "0xA7EFF558",
+      "displayName": "别西卜 · 传说 · 特殊",
+      "baseName": "别西卜",
+      "code": "9200",
+      "cost": 5,
+      "typeName": "特殊",
+      "displayNameEn": "Beelzebub"
+    },
+    {
+      "hash": "0xA9DD5819",
       "displayName": "别西卜 · 传说 · 特殊",
       "baseName": "别西卜",
       "code": "9200",

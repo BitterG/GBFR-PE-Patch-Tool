@@ -151,7 +151,13 @@ func (a *App) summonSubParamMaxLevel(hash uint32) (int, bool) {
 	for _, item := range subParams.SubParams {
 		h, err := ParseHashHex(item.Hash)
 		if err == nil && h == hash {
-			return item.MaxLevel, true
+			if item.MaxLevel > 0 {
+				return item.MaxLevel, true
+			}
+			if len(item.Values) > 0 {
+				return len(item.Values) - 1, true
+			}
+			return 0, true
 		}
 	}
 	return 0, false
@@ -191,25 +197,32 @@ func (a *App) SummonGetAll() ([]SummonInfo, error) {
 	return a.readSummonRecords(inventory)
 }
 
-func (a *App) SummonUpdate(item SummonUpdate) (SummonInfo, error) {
+func (a *App) validateSummonUpdate(item SummonUpdate) error {
 	if item.Index != 0 {
-		return SummonInfo{}, fmt.Errorf("当前 CT 工作流只编辑游戏内选中的召唤石")
+		return fmt.Errorf("当前 CT 工作流只编辑游戏内选中的召唤石")
 	}
 	if item.TypeHash == 0 {
-		return SummonInfo{}, fmt.Errorf("召唤石种类不能为空")
+		return fmt.Errorf("召唤石种类不能为空")
 	}
 	// 游戏记录存在阶级 0 的合法召唤石。
 	if item.Rank > 3 {
-		return SummonInfo{}, fmt.Errorf("阶级必须为 0 到 3")
+		return fmt.Errorf("阶级必须为 0 到 3")
 	}
 	if item.MainTraitLevel > math.MaxInt32 || item.SubParamLevel > math.MaxInt32 {
-		return SummonInfo{}, fmt.Errorf("召唤石等级或副参数等级超出范围")
+		return fmt.Errorf("召唤石等级或副参数等级超出范围")
 	}
 	// 副参数等级是档位索引(0~maxLevel), 超出会越界读到相邻档位表导致数值溢出, 按该副参数上限钳制。
 	if item.SubParamHash != 0 {
 		if max, ok := a.summonSubParamMaxLevel(item.SubParamHash); ok && item.SubParamLevel > uint32(max) {
-			return SummonInfo{}, fmt.Errorf("副参数等级超出上限，应为 0 到 %d", max)
+			return fmt.Errorf("副参数等级超出上限，应为 0 到 %d", max)
 		}
+	}
+	return nil
+}
+
+func (a *App) SummonUpdate(item SummonUpdate) (SummonInfo, error) {
+	if err := a.validateSummonUpdate(item); err != nil {
+		return SummonInfo{}, err
 	}
 
 	inventory, err := a.summonInventoryAddress()

@@ -25,7 +25,9 @@ const currentSubParam = computed(() => {
 })
 const subParamMaxLevel = computed(() => {
   const sp = currentSubParam.value
-  return sp && Number.isInteger(sp.maxLevel) && sp.maxLevel > 0 ? sp.maxLevel : 9
+  if (!sp) return 9
+  if (Number.isInteger(sp.maxLevel) && sp.maxLevel >= 0) return sp.maxLevel
+  return Array.isArray(sp.values) && sp.values.length > 0 ? sp.values.length - 1 : 9
 })
 function subParamValueLabel(level) {
   const sp = currentSubParam.value
@@ -35,8 +37,9 @@ function subParamValueLabel(level) {
   return t('wrightstone.summon.labels.subParamValue', { level: idx, value: v, suffix: sp.isPercent ? '%' : '' })
 }
 // 切换副参数后, 若当前档位超出新副参数上限则钳制, 避免下拉显示空值
-watch(subParamMaxLevel, (max) => {
-  if (Number.parseInt(edit.subParamLevel, 10) > max) edit.subParamLevel = String(max)
+watch([currentSubParam, subParamMaxLevel], ([, max]) => {
+  const parsed = Number.parseInt(edit.subParamLevel, 10)
+  if (Number.isInteger(parsed) && parsed > max) edit.subParamLevel = String(max)
 })
 const filteredTypes = computed(() => {
   const query = typeFilter.value.trim()
