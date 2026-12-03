@@ -119,7 +119,7 @@ static LONG ExecuteAutoChatCommand()
 }
 
 // ── sendMessage hook (game-thread sender, via LM_HookCode) ──
-// ui::hud::Manager::sendMessage entry RVA 0x905110 (2.0.6; was 0x904D30 in 2.0.5).
+// ui::hud::Manager::sendMessage entry RVA 0x948820 (current; was 0x905110 in 2.0.6, 0x904D30 in 2.0.5).
 // Each time the game calls sendMessage (manual send / quick phrase), this hook
 // checks the pending queue on the game thread, sends our message through the
 // trampoline if queued, then continues the game's own call.
@@ -141,8 +141,12 @@ static const char* kChatSendMessageSignatureRelaxed =
     "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC ?? ?? ?? ?? "
     "C5 F8 29 B4 24 ?? ?? ?? ?? 4D 89 CE 44 89 C5 48 89 D7 48 89 CE";
 static const char* kChatManagerSlotSignature =
-    "48 8B 3D ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 44 24 38 "
-    "48 C7 44 24 40 00 00 00 00 48 89 74 24 28 48 89 F1 E8 ?? ?? ?? ??";
+    "48 8B 3D ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 44 24 ?? "
+    "48 C7 44 24 ?? 00 00 00 00 48 89 74 24 ?? 48 89 F1 E8 ?? ?? ?? ??";
+static const char* kChatManagerSlotSignatureAlt =
+    "41 B9 B0 E0 7A 88 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? "
+    "48 89 5C 24 ?? 4C 89 74 24 ?? 89 74 24 ?? 4C 8D 4C 24 ?? "
+    "4C 89 FA 41 89 F8 E8 ?? ?? ?? ??";
 
 // Expected sendMessage prologue bytes — used to validate the fixed-RVA
 // fallback so a stale RVA can never be trusted blindly.
@@ -205,6 +209,21 @@ static lm_address_t ScanAobInCodeSections(const char* signature, lm_address_t ba
     return scannedSection ? 0 : ScanAobSafe(signature, base, moduleSize);
 }
 
+// Resolves a 7-byte RIP-relative `mov reg, [rip+disp32]` instruction at
+// instrAddr to a target address within [base, base + moduleSize).
+static lm_address_t ResolveRipRelSlot(lm_address_t instrAddr, lm_address_t base, lm_size_t moduleSize)
+{
+    int32_t disp = 0;
+    lm_byte_t dispBytes[4]{};
+    if (LM_ReadMemory(instrAddr + 3, dispBytes, sizeof(dispBytes)) != sizeof(dispBytes))
+    {
+        return 0;
+    }
+    memcpy(&disp, dispBytes, sizeof(disp));
+    lm_address_t slot = static_cast<lm_address_t>(static_cast<int64_t>(instrAddr + 7) + static_cast<int64_t>(disp));
+    return (slot >= base && slot < base + moduleSize) ? slot : 0;
+}
+
 // Resolves sendMessage + ManagerSlot with AOB signatures first (update-proof:
 // a game patch that shifts code still resolves), and only falls back to the
 // fixed RVAs when the AOB path fails (e.g. the code page is still encrypted at
@@ -235,8 +254,8 @@ static bool ResolveAutoChatTargets(wchar_t* message, size_t messageSize)
     }
     if (sendAddr == 0)
     {
-        // 2.0.6 RVA; only trusted when the full expected prologue matches.
-        constexpr uintptr_t kSendMessageRVA = 0x905110;
+        // Known fallback RVA; only trusted when the full expected prologue matches.
+        constexpr uintptr_t kSendMessageRVA = 0x948820;
         lm_byte_t prologue[sizeof(kSendMessagePrologue)]{};
         if (base + kSendMessageRVA < base + moduleSize &&
             LM_ReadMemory(base + kSendMessageRVA, prologue, sizeof(prologue)) == sizeof(prologue) &&
@@ -261,18 +280,24 @@ static bool ResolveAutoChatTargets(wchar_t* message, size_t messageSize)
     lm_address_t match = ScanAobInCodeSections(kChatManagerSlotSignature, base, moduleSize);
     if (match != 0)
     {
-        // match: 48 8B 3D disp32  -> slot = match + 7 + disp32
-        int32_t disp = 0;
-        lm_byte_t dispBytes[4]{};
-        if (LM_ReadMemory(match + 3, dispBytes, sizeof(dispBytes)) == sizeof(dispBytes))
+        slotAddr = ResolveRipRelSlot(match, base, moduleSize);
+        if (slotAddr != 0)
         {
-            memcpy(&disp, dispBytes, sizeof(disp));
-            lm_address_t slot = match + 7 + static_cast<lm_address_t>(disp);
-            if (slot >= base && slot < base + moduleSize)
+            char buf[128];
+            sprintf_s(buf, "auto chat resolve: manager slot by AOB -> +%llX", static_cast<unsigned long long>(slotAddr - base));
+            LogAutoChatDiag(buf);
+        }
+    }
+    if (slotAddr == 0)
+    {
+        match = ScanAobInCodeSections(kChatManagerSlotSignatureAlt, base, moduleSize);
+        if (match != 0)
+        {
+            slotAddr = ResolveRipRelSlot(match + 11, base, moduleSize);
+            if (slotAddr != 0)
             {
-                slotAddr = slot;
                 char buf[128];
-                sprintf_s(buf, "auto chat resolve: manager slot by AOB -> +%llX", static_cast<unsigned long long>(slotAddr - base));
+                sprintf_s(buf, "auto chat resolve: manager slot by alt AOB -> +%llX", static_cast<unsigned long long>(slotAddr - base));
                 LogAutoChatDiag(buf);
             }
         }
@@ -282,7 +307,7 @@ static bool ResolveAutoChatTargets(wchar_t* message, size_t messageSize)
         // Last-resort fallback (encrypted-code injection race). The data slot
         // has no surrounding bytes to validate, so this is logged as
         // unverified and is never the primary resolution path.
-        constexpr uintptr_t kManagerSlotRVA = 0x7C24720;
+        constexpr uintptr_t kManagerSlotRVA = 0x7D293C0;
         if (base + kManagerSlotRVA < base + moduleSize)
         {
             slotAddr = base + kManagerSlotRVA;
