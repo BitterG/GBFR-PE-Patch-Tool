@@ -164,6 +164,8 @@ type App struct {
 	materialConsumeAddr        uintptr // AOB-resolved shared inventory/material instruction
 	materialConsumeCaveAddr    uintptr
 	inventorySet45Addr         uintptr // AOB-resolved 小钳蟹(背包物品数量)共享指令
+	currencyRootStoreAddr      uintptr
+	cpStoreAddr                uintptr
 	// runtimePatchMu serializes material consumption and inventory-set hooks,
 	// which both replace the same item-quantity instruction.
 	runtimePatchMu sync.Mutex
@@ -960,6 +962,7 @@ type CurrencyInfo struct {
 	Offset  uint64 `json:"offset"`
 	Address uint64 `json:"address"`
 	Value   int32  `json:"value"`
+	Error   string `json:"error,omitempty"`
 }
 
 type currencyDef struct {
@@ -971,32 +974,79 @@ type currencyDef struct {
 	AOB     bool      // 用独立 AOB 定位（cp）
 }
 
-// currencyRootPattern 引用货币 root 全局指针存储的代码（2.0.4 实测 0x3F4ECC6）：
-// mov rdi,[rip+disp]（disp → root 指针存储）; mov rcx,[rcx+0x1B8]; test rcx,rcx; je
-var currencyRootPattern = []byte{
-	0x48, 0x8B, 0x3D, 0, 0, 0, 0,
-	0x48, 0x8B, 0x89, 0xB8, 0x01, 0x00, 0x00,
-	0x48, 0x85, 0xC9, 0x74, 0x2C,
+type ripMovCandidate struct {
+	Name      string
+	Pattern   []byte
+	Mask      []bool
+	MovOffset uintptr
 }
 
-var currencyRootMask = []bool{
-	true, true, true, false, false, false, false,
-	true, true, true, true, true, true, true,
-	true, true, true, true, true,
+var currencyRootCandidates = []ripMovCandidate{
+	{
+		Name: "sub_143FE3040",
+		// mov r64,[rip+disp]; mov rcx,[rcx+0x1B8]; test rcx,rcx; je rel8
+		Pattern: []byte{
+			0x48, 0x8B, 0, 0, 0, 0, 0,
+			0x48, 0x8B, 0x89, 0xB8, 0x01, 0x00, 0x00,
+			0x48, 0x85, 0xC9, 0x74, 0,
+		},
+		Mask: []bool{
+			true, true, false, false, false, false, false,
+			true, true, true, true, true, true, true,
+			true, true, true, true, false,
+		},
+		MovOffset: 0,
+	},
+	{
+		Name: "sub_1402D8C50/sub_1402D9D10",
+		// mov r64,[rip+disp]; mov eax,[r+0x7C]; mov r,[r+0x68]; mov r,[r+0x40]; mov r,[r+0x50]
+		Pattern: []byte{
+			0x48, 0x8B, 0, 0, 0, 0, 0,
+			0x8B, 0, 0x7C,
+			0x4C, 0x8B, 0, 0x68,
+			0x4C, 0x8B, 0, 0x40,
+			0x48, 0x8B, 0, 0x50,
+		},
+		Mask: []bool{
+			true, true, false, false, false, false, false,
+			true, false, true,
+			true, true, false, true,
+			true, true, false, true,
+			true, true, false, true,
+		},
+		MovOffset: 0,
+	},
 }
 
-// cpStorePattern 引用 CP(极沌空域) 存储的代码（2.0.4 实测 0x21AAF89）：
-// cmp ecx,0xCC633BF8（cp 类型 hash）; jne; mov rax,[rip+disp→cp存储]; mov ecx,[rax+0x24]
-var cpStorePattern = []byte{
-	0x81, 0xF9, 0xF8, 0x3B, 0x63, 0xCC, 0x75, 0x21,
-	0x48, 0x8B, 0x05, 0, 0, 0, 0,
-	0x8B, 0x48, 0x24,
-}
-
-var cpStoreMask = []bool{
-	true, true, true, true, true, true, true, true,
-	true, true, true, false, false, false, false,
-	true, true, true,
+var cpStoreCandidates = []ripMovCandidate{
+	{
+		Name: "sub_14422E1B0",
+		// cmp r32,0xCC633BF8; jne rel8; mov r64,[rip+disp]
+		Pattern: []byte{
+			0x81, 0, 0xF8, 0x3B, 0x63, 0xCC, 0x75, 0,
+			0x48, 0x8B, 0, 0, 0, 0, 0,
+		},
+		Mask: []bool{
+			true, false, true, true, true, true, true, false,
+			true, true, false, false, false, false, false,
+		},
+		MovOffset: 8,
+	},
+	{
+		Name: "sub_14422EB70/sub_14422F180",
+		// cmp eax,0xCC633BF8; jne rel32; mov r64,[rip+disp]; add/cmp ...
+		Pattern: []byte{
+			0x3D, 0xF8, 0x3B, 0x63, 0xCC, 0x0F, 0x85, 0, 0, 0, 0,
+			0x48, 0x8B, 0, 0, 0, 0, 0,
+			0x83, 0, 0x04, 0x05,
+		},
+		Mask: []bool{
+			true, true, true, true, true, true, true, false, false, false, false,
+			true, true, false, false, false, false, false,
+			true, false, true, true,
+		},
+		MovOffset: 11,
+	},
 }
 
 var currencyDefs = []currencyDef{
@@ -1345,6 +1395,8 @@ func (a *App) charaDetachLocked() {
 	a.summonMemoryPointerAddr = 0
 	a.summonMemoryOriginal = nil
 	a.itemSaveFunctionAddr = 0
+	a.currencyRootStoreAddr = 0
+	a.cpStoreAddr = 0
 }
 
 // CharaGetAll reads all character counts, returns valid characters (skipping empty slots).
@@ -1441,127 +1493,218 @@ func (a *App) CharaSetAll(value int) (int, error) {
 	return modified, nil
 }
 
-func (a *App) currencyAddress(def currencyDef) (uintptr, error) {
+func decodeRIPRelativeMov64Target(instrAddr uintptr, instr []byte) (uintptr, error) {
+	if len(instr) < 7 {
+		return 0, fmt.Errorf("指令长度不足: %d", len(instr))
+	}
+	if (instr[0] != 0x48 && instr[0] != 0x4C) || instr[1] != 0x8B {
+		return 0, fmt.Errorf("非 64 位 MOV 指令: %02X %02X", instr[0], instr[1])
+	}
+	if (instr[2] & 0xC7) != 0x05 {
+		return 0, fmt.Errorf("非 RIP 相对寻址 ModRM: %02X", instr[2])
+	}
+	disp := int64(int32(binary.LittleEndian.Uint32(instr[3:7])))
+	return uintptr(int64(instrAddr) + 7 + disp), nil
+}
+
+func resolveUniqueRIPStore(
+	matches []uintptr,
+	movOffset uintptr,
+	readInstr func(addr uintptr) ([]byte, error),
+	moduleBase, moduleSize uintptr,
+) (uintptr, error) {
+	if len(matches) == 0 {
+		return 0, fmt.Errorf("未找到匹配位置")
+	}
+	if readInstr == nil {
+		return 0, fmt.Errorf("指令读取函数为空")
+	}
+
+	targets := make(map[uintptr]struct{})
+	var uniqueTarget uintptr
+	var lastErr error
+
+	for _, match := range matches {
+		instrAddr := match + movOffset
+		instr, err := readInstr(instrAddr)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		target, err := decodeRIPRelativeMov64Target(instrAddr, instr)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if moduleSize > 0 && (target < moduleBase || target-moduleBase >= moduleSize) {
+			lastErr = fmt.Errorf("解析目标 0x%x 超出模块范围 [0x%x, 0x%x)", target, moduleBase, moduleBase+moduleSize)
+			continue
+		}
+		if _, exists := targets[target]; !exists {
+			targets[target] = struct{}{}
+			uniqueTarget = target
+		}
+	}
+
+	if len(targets) == 0 {
+		if lastErr != nil {
+			return 0, lastErr
+		}
+		return 0, fmt.Errorf("未解析到有效的 RIP 相对存储地址")
+	}
+	if len(targets) > 1 {
+		return 0, fmt.Errorf("命中多个不同的 RIP 存储目标: %d", len(targets))
+	}
+	return uniqueTarget, nil
+}
+
+func (a *App) resolveRIPStoreFromCandidates(candidates []ripMovCandidate, label string) (uintptr, error) {
 	if a.hProcess == 0 || a.moduleBase == 0 {
 		return 0, fmt.Errorf("未连接游戏进程")
 	}
-	if def.AOB {
-		return a.cpAddress()
-	}
-	if len(def.Offsets) > 0 {
-		// 链式资源（cp 等独立指针链）
-		return a.resolvePointerChain(def.RVA, def.Offsets, def.Name)
-	}
-	root, err := a.currencyRootAOB()
+	moduleSize, err := getRemoteModuleSize(a.hProcess, a.moduleBase)
 	if err != nil {
 		return 0, err
 	}
-	return root + def.Offset, nil
+	readInstr := func(addr uintptr) ([]byte, error) {
+		buf := make([]byte, 7)
+		if err := readProcessMemory(a.hProcess, addr, unsafe.Pointer(&buf[0]), uintptr(len(buf))); err != nil {
+			return nil, fmt.Errorf("读取%s指令失败: %w", label, err)
+		}
+		return buf, nil
+	}
+
+	var lastErr error
+	for _, cand := range candidates {
+		matches, err := a.scanPatternAll(cand.Pattern, cand.Mask)
+		if err != nil {
+			return 0, err
+		}
+		if len(matches) == 0 {
+			continue
+		}
+		store, err := resolveUniqueRIPStore(matches, cand.MovOffset, readInstr, a.moduleBase, moduleSize)
+		if err == nil {
+			return store, nil
+		}
+		lastErr = fmt.Errorf("%s(%s): %w", label, cand.Name, err)
+	}
+	if lastErr != nil {
+		return 0, lastErr
+	}
+	return 0, fmt.Errorf("未找到%s特征码", label)
 }
 
-// cpAddress 通过 AOB 定位 CP(极沌空域) 存储（mov rax,[rip+disp]），
-// 从 disp 动态算出存储位置后读取 CP 对象，返回对象+0x24 字段地址。版本免疫。
-func (a *App) cpAddress() (uintptr, error) {
-	sigAddr, err := a.scanPatternUnique(cpStorePattern, cpStoreMask, "CP存储引用")
+func (a *App) currencyRootStore() (uintptr, error) {
+	if a.hProcess == 0 || a.moduleBase == 0 {
+		return 0, fmt.Errorf("未连接游戏进程")
+	}
+	if a.currencyRootStoreAddr != 0 {
+		return a.currencyRootStoreAddr, nil
+	}
+	store, err := a.resolveRIPStoreFromCandidates(currencyRootCandidates, "货币结构引用")
 	if err != nil {
 		return 0, err
 	}
-	// mov rax,[rip+disp] 在 sigAddr+8，disp 位于 +8+3 起 4 字节
-	dispAddr := sigAddr + 8 + 3
-	var disp int32
-	if err := readProcessMemory(a.hProcess, dispAddr, unsafe.Pointer(&disp), unsafe.Sizeof(disp)); err != nil {
-		return 0, fmt.Errorf("读取CP存储引用指令失败: %w", err)
-	}
-	store := uintptr(int64(sigAddr) + 8 + 7 + int64(disp))
-	var cpObj uintptr
-	if err := readProcessMemory(a.hProcess, store, unsafe.Pointer(&cpObj), unsafe.Sizeof(cpObj)); err != nil {
-		return 0, fmt.Errorf("读取CP指针失败: %w", err)
-	}
-	if cpObj == 0 {
-		return 0, fmt.Errorf("CP数据未初始化，请确保已进入极沌空域相关场景")
-	}
-	return cpObj + 0x24, nil
+	a.currencyRootStoreAddr = store
+	return store, nil
 }
 
-// currencyRootAOB 通过 AOB 定位货币 root 全局指针存储（mov rdi,[rip+disp]），
-// 从 disp 动态算出存储位置后读取 root，并校验金币字段。版本免疫。
-func (a *App) currencyRootAOB() (uintptr, error) {
-	sigAddr, err := a.scanPatternUnique(currencyRootPattern, currencyRootMask, "货币结构引用")
+func (a *App) cpStore() (uintptr, error) {
+	if a.hProcess == 0 || a.moduleBase == 0 {
+		return 0, fmt.Errorf("未连接游戏进程")
+	}
+	if a.cpStoreAddr != 0 {
+		return a.cpStoreAddr, nil
+	}
+	store, err := a.resolveRIPStoreFromCandidates(cpStoreCandidates, "CP存储引用")
 	if err != nil {
 		return 0, err
 	}
-	candidate := make([]byte, 7)
-	if err := readProcessMemory(a.hProcess, sigAddr, unsafe.Pointer(&candidate[0]), uintptr(len(candidate))); err != nil {
-		return 0, fmt.Errorf("读取货币结构引用指令失败: %w", err)
+	a.cpStoreAddr = store
+	return store, nil
+}
+
+type resolvedCurrencyRoot struct {
+	root  uintptr
+	store uintptr
+}
+
+func (a *App) resolveCurrencyRoot() (resolvedCurrencyRoot, error) {
+	store, err := a.currencyRootStore()
+	if err != nil {
+		return resolvedCurrencyRoot{}, err
 	}
-	displacement := int64(int32(binary.LittleEndian.Uint32(candidate[3:7])))
-	rootPtrStore := uintptr(int64(sigAddr) + 7 + displacement)
 	var root uintptr
-	if err := readProcessMemory(a.hProcess, rootPtrStore, unsafe.Pointer(&root), unsafe.Sizeof(root)); err != nil {
-		return 0, fmt.Errorf("读取实时资源指针失败: %w", err)
+	if err := readProcessMemory(a.hProcess, store, unsafe.Pointer(&root), unsafe.Sizeof(root)); err != nil {
+		return resolvedCurrencyRoot{}, fmt.Errorf("读取实时资源指针失败: %w", err)
 	}
 	if root == 0 {
-		return 0, fmt.Errorf("实时资源未初始化，请在游戏内打开主菜单或让金币/MSP发生一次刷新")
+		return resolvedCurrencyRoot{}, fmt.Errorf("实时资源未初始化，请在游戏内打开主菜单或让金币/MSP发生一次刷新")
 	}
 	var gold int32
 	if err := readProcessMemory(a.hProcess, root+0x30, unsafe.Pointer(&gold), unsafe.Sizeof(gold)); err != nil {
-		return 0, fmt.Errorf("实时资源结构校验失败: %w", err)
+		return resolvedCurrencyRoot{}, fmt.Errorf("实时资源结构校验失败: %w", err)
 	}
 	if gold < 0 {
-		return 0, fmt.Errorf("实时资源结构校验失败：金币读取到异常负值，已拒绝写入")
+		return resolvedCurrencyRoot{}, fmt.Errorf("实时资源结构校验失败：金币读取到异常负值，已拒绝写入")
 	}
-	return root, nil
+	return resolvedCurrencyRoot{root: root, store: store}, nil
 }
 
-// resolvePointerChain 沿稳定指针链定位资源地址（链起点 = moduleBase + rva）。
-func (a *App) resolvePointerChain(rva uintptr, offsets []uintptr, name string) (uintptr, error) {
-	if len(offsets) == 0 {
-		return 0, fmt.Errorf("%s指针路径为空", name)
+func (a *App) currencyAddress(def currencyDef, resolveRoot func() (resolvedCurrencyRoot, error)) (uintptr, uintptr, error) {
+	if a.hProcess == 0 || a.moduleBase == 0 {
+		return 0, 0, fmt.Errorf("未连接游戏进程")
 	}
-	var addr uintptr
-	ptrAddr := a.moduleBase + rva
-	if err := readProcessMemory(a.hProcess, ptrAddr, unsafe.Pointer(&addr), unsafe.Sizeof(addr)); err != nil {
-		return 0, fmt.Errorf("读取%s指针失败: %w", name, err)
-	}
-	if addr == 0 {
-		return 0, fmt.Errorf("%s指针为空，请确保已进入游戏存档", name)
-	}
-	for i, offset := range offsets {
-		addr += offset
-		if i == len(offsets)-1 {
-			return addr, nil
+	if def.AOB {
+		store, err := a.cpStore()
+		if err != nil {
+			return 0, 0, err
 		}
-		if err := readProcessMemory(a.hProcess, addr, unsafe.Pointer(&addr), unsafe.Sizeof(addr)); err != nil {
-			return 0, fmt.Errorf("读取%s指针链失败: %w", name, err)
+		var cpObj uintptr
+		if err := readProcessMemory(a.hProcess, store, unsafe.Pointer(&cpObj), unsafe.Sizeof(cpObj)); err != nil {
+			return 0, 0, fmt.Errorf("读取CP指针失败: %w", err)
 		}
-		if addr == 0 {
-			return 0, fmt.Errorf("%s指针链为空，请确保已进入游戏存档", name)
+		if cpObj == 0 {
+			return 0, 0, fmt.Errorf("CP数据未初始化，请确保已进入极沌空域相关场景")
 		}
+		return cpObj + def.Offset, store, nil
 	}
-	return addr, nil
-}
 
-func (a *App) readCurrency(def currencyDef) (CurrencyInfo, error) {
-	addr, err := a.currencyAddress(def)
+	resolved, err := resolveRoot()
 	if err != nil {
-		return CurrencyInfo{}, err
+		return 0, 0, err
 	}
+	return resolved.root + def.Offset, resolved.store, nil
+}
+
+func (a *App) readCurrency(def currencyDef, addr, store uintptr) (CurrencyInfo, error) {
 	var value int32
 	if err := readProcessMemory(a.hProcess, addr, unsafe.Pointer(&value), unsafe.Sizeof(value)); err != nil {
 		return CurrencyInfo{}, fmt.Errorf("读取%s失败: %w", def.Name, err)
 	}
-	return CurrencyInfo{ID: def.ID, Name: def.Name, RVA: uint64(def.RVA), Offset: uint64(def.Offset), Address: uint64(addr), Value: value}, nil
+	return CurrencyInfo{ID: def.ID, Name: def.Name, RVA: uint64(store - a.moduleBase), Offset: uint64(def.Offset), Address: uint64(addr), Value: value}, nil
 }
 
-// CurrencyGetAll reads all supported currency values from stable pointer paths.
+// CurrencyGetAll reports unavailable currencies individually, since some resources
+// only exist in specific game modes.
 func (a *App) CurrencyGetAll() ([]CurrencyInfo, error) {
+	if a.hProcess == 0 || a.moduleBase == 0 {
+		return nil, fmt.Errorf("未连接游戏进程")
+	}
+	resolveRoot := sync.OnceValues(a.resolveCurrencyRoot)
 	result := make([]CurrencyInfo, 0, len(currencyDefs))
 	for _, def := range currencyDefs {
-		info, err := a.readCurrency(def)
-		if err != nil {
-			return nil, err
+		addr, store, err := a.currencyAddress(def, resolveRoot)
+		if err == nil {
+			info, readErr := a.readCurrency(def, addr, store)
+			if readErr == nil {
+				result = append(result, info)
+				continue
+			}
+			err = readErr
 		}
-		result = append(result, info)
+		result = append(result, CurrencyInfo{ID: def.ID, Name: def.Name, Error: err.Error()})
 	}
 	return result, nil
 }
@@ -1576,7 +1719,7 @@ func (a *App) CurrencySetOne(id string, value int) (CurrencyInfo, error) {
 		if def.ID != id {
 			continue
 		}
-		addr, err := a.currencyAddress(def)
+		addr, store, err := a.currencyAddress(def, a.resolveCurrencyRoot)
 		if err != nil {
 			return CurrencyInfo{}, err
 		}
@@ -1584,7 +1727,14 @@ func (a *App) CurrencySetOne(id string, value int) (CurrencyInfo, error) {
 		if err := writeProcessMemory(a.hProcess, addr, unsafe.Pointer(&newVal), unsafe.Sizeof(newVal)); err != nil {
 			return CurrencyInfo{}, fmt.Errorf("写入%s失败: %w", def.Name, err)
 		}
-		return a.readCurrency(def)
+		updated, err := a.readCurrency(def, addr, store)
+		if err != nil {
+			return CurrencyInfo{}, err
+		}
+		if updated.Value != newVal {
+			return CurrencyInfo{}, fmt.Errorf("%s写入后读回值为 %d，预期为 %d，请刷新后重试", def.Name, updated.Value, newVal)
+		}
+		return updated, nil
 	}
 	return CurrencyInfo{}, fmt.Errorf("未知货币: %s", id)
 }

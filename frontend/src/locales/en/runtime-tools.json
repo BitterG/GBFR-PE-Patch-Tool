@@ -111,8 +111,9 @@
       },
       "currency": {
         "title": "Currency editor",
-        "hint": "Stable pointer read/write int32",
+        "hint": "Values are verified after writing",
         "refresh": "Refresh currency",
+        "unavailable": "Unavailable",
         "items": {
           "msp": "MSP",
           "rupies": "Rupies",

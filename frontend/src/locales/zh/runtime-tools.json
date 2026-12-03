@@ -111,8 +111,9 @@
       },
       "currency": {
         "title": "货币编辑",
-        "hint": "稳定指针读取/写入 int32",
+        "hint": "写入后会回读确认",
         "refresh": "刷新货币",
+        "unavailable": "暂不可用",
         "items": {
           "msp": "MSP",
           "rupies": "金币",

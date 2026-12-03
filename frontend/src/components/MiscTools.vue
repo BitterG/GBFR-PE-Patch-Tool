@@ -394,23 +394,31 @@ function currencyName(item) {
 function applyCurrencyValues(items) {
   currencies.value = Array.isArray(items) ? items : []
   currencies.value.forEach((item) => {
-    currencyInputs[item.id] = String(item.value)
+    currencyInputs[item.id] = item.error ? '' : String(item.value)
   })
+  if (currencies.value.length > 0 && currencies.value.every((item) => !!item.error)) {
+    emit('status', currencies.value[0].error, 'error')
+  }
 }
 
 function loadCurrencyValues() {
-  if (!connected.value) return
+  if (!connected.value || currencyLoading.value) return
   currencyLoading.value = true
   CurrencyGetAll()
     .then(applyCurrencyValues)
-    .catch((err) => emit('status', String(err), 'error'))
+    .catch((err) => {
+      applyCurrencyValues([])
+      emit('status', String(err), 'error')
+    })
     .finally(() => { currencyLoading.value = false })
 }
 
 function setCurrency(item) {
   if (!connected.value) { emit('status', t('runtimeTools.messages.connectFirst'), 'error'); return }
-  const value = Number(currencyInputs[item.id])
-  if (!Number.isInteger(value) || value < 0 || value > 2147483647) { emit('status', t('runtimeTools.messages.integerRange', { min: 0, max: 2147483647 }), 'error'); return }
+  if (currencyLoading.value || item.error) return
+  const input = String(currencyInputs[item.id] ?? '').trim()
+  const value = Number(input)
+  if (!input || !Number.isInteger(value) || value < 0 || value > 2147483647) { emit('status', t('runtimeTools.messages.integerRange', { min: 0, max: 2147483647 }), 'error'); return }
   currencyLoading.value = true
   CurrencySetOne(item.id, value)
     .then((updated) => {
@@ -603,7 +611,7 @@ onBeforeUnmount(() => {
         <button v-if="!connected" class="btn-connect" @click="connect" :disabled="loading">
           {{ loading ? t('runtimeTools.common.connecting') : t('runtimeTools.common.connectGame') }}
         </button>
-        <button v-else class="btn-disconnect" @click="disconnect">{{ t('runtimeTools.common.disconnect') }}</button>
+        <button v-else class="btn-disconnect" @click="disconnect" :disabled="currencyLoading">{{ t('runtimeTools.common.disconnect') }}</button>
         <span v-if="connected" class="pid">{{ t('runtimeTools.common.pid') }}: {{ info.pid }}</span>
       </div>
 
@@ -625,7 +633,7 @@ onBeforeUnmount(() => {
       </div>
 
       <template v-if="connected">
-        <div class="memory-card" :class="{ active: currencies.length }">
+        <div class="memory-card" :class="{ active: currencies.some((item) => !item.error) }">
           <div class="memory-header">
             <span class="memory-title">{{ t('runtimeTools.misc.currency.title') }}</span>
             <span class="memory-hint">{{ t('runtimeTools.misc.currency.hint') }}</span>
@@ -633,9 +641,10 @@ onBeforeUnmount(() => {
           <div class="currency-grid">
             <div v-for="item in currencies" :key="item.id" class="currency-row">
               <div class="currency-name">{{ currencyName(item) }}</div>
-              <div class="currency-meta">{{ formatInt(item.value) }} · {{ formatHex(item.rva) }} + {{ formatHex(item.offset) }}</div>
-              <input v-model="currencyInputs[item.id]" type="number" min="0" max="2147483647" step="1" class="batch-input currency-input" />
-              <button class="btn-batch" @click="setCurrency(item)" :disabled="currencyLoading">{{ t('runtimeTools.common.write') }}</button>
+              <div v-if="item.error" class="currency-meta" :title="item.error">{{ t('runtimeTools.misc.currency.unavailable') }}</div>
+              <div v-else class="currency-meta">{{ formatInt(item.value) }} · {{ formatHex(item.rva) }} + {{ formatHex(item.offset) }}</div>
+              <input v-model="currencyInputs[item.id]" type="number" min="0" max="2147483647" step="1" class="batch-input currency-input" :aria-label="currencyName(item)" :disabled="currencyLoading || !!item.error" />
+              <button class="btn-batch" @click="setCurrency(item)" :disabled="currencyLoading || !!item.error">{{ t('runtimeTools.common.write') }}</button>
             </div>
           </div>
           <div class="memory-row">
