@@ -2450,7 +2450,7 @@ var monsterPatchPoints = []monsterPatchPoint{
 	{
 		ID:            "monster_hp",
 		Name:          "怪物多倍血",
-		RVA:           0x1F75EDE, // 2.0.6; was 0x1F756CE (2.0.4)
+		RVA:           0x1FBD30E,
 		Pattern:       []byte{0x48, 0x8B, 0x41, 0x10, 0x45, 0x31, 0xC9, 0x48, 0x29, 0xD0, 0x4C, 0x0F, 0x43, 0xC8, 0xB8, 0x01, 0x00, 0x00, 0x00, 0x49, 0x0F, 0x47, 0xC1, 0x45, 0x85, 0xC0, 0x49, 0x0F, 0x44, 0xC1, 0x48, 0x89, 0x41, 0x10, 0xC3},
 		PatternMask:   []bool{true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true},
 		PatternOffset: 0x1E,
@@ -2460,17 +2460,17 @@ var monsterPatchPoints = []monsterPatchPoint{
 	{
 		ID:            "monster_hp_alt",
 		Name:          "怪物多倍血(备用分支)",
-		RVA:           0x3AB7920,
-		Pattern:       []byte{0x89, 0xD9, 0x48, 0x8B, 0x50, 0x10, 0x45, 0x31, 0xC0, 0x48, 0x29, 0xCA, 0x4C, 0x0F, 0x43, 0xC2, 0xB9, 0x01, 0x00, 0x00, 0x00, 0x49, 0x0F, 0x47, 0xC8, 0x85, 0xFF, 0x49, 0x0F, 0x44, 0xC8, 0x48, 0x89, 0x48, 0x10},
-		PatternMask:   []bool{true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true},
+		RVA:           0x3B42191,
+		Pattern:       []byte{0x48, 0x8B, 0x48, 0x10, 0x31, 0xD2, 0x48, 0x29, 0xD9, 0x48, 0x0F, 0x43, 0xD1, 0xB9, 0x01, 0x00, 0x00, 0x00, 0x48, 0x0F, 0x47, 0xCA, 0x85, 0xFF, 0x48, 0x0F, 0x44, 0xCA, 0x48, 0x89, 0x48, 0x10},
+		PatternMask:   []bool{true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true},
 		PatternOffset: 0,
-		Original:      []byte{0x89, 0xD9, 0x48, 0x8B, 0x50, 0x10},
+		Original:      []byte{0x48, 0x8B, 0x48, 0x10, 0x31, 0xD2},
 		Hook:          true,
 	},
 	{
 		ID:            "monster_damage_new",
 		Name:          "怪物伤害-新",
-		RVA:           0x1F756A0, // 2.0.4; was 0x1F74700
+		RVA:           0x1FBD2E0,
 		Pattern:       []byte{0x48, 0x89, 0x51, 0x18, 0x48, 0x89, 0x51, 0x10, 0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0x48, 0x89, 0x51, 0x18, 0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0x48, 0x89, 0x51, 0x10, 0xC3},
 		PatternMask:   []bool{true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true},
 		PatternOffset: 0x20,
@@ -2480,7 +2480,7 @@ var monsterPatchPoints = []monsterPatchPoint{
 	{
 		ID:            "defense_multiplier",
 		Name:          "防御倍率(单人)",
-		RVA:           0x1FB8F2E, // 2.0.6; was 0x1FB890E (2.0.5), 0x1FB878E (2.0.4)
+		RVA:           0x20009EE,
 		Pattern:       []byte{0x8B, 0x86, 0xD4, 0x00, 0x00, 0x00, 0x3D, 0x00, 0xE1, 0xF5, 0x05},
 		PatternMask:   []bool{true, true, true, true, true, true, true, true, true, true, true},
 		PatternOffset: 6,
@@ -2497,7 +2497,7 @@ var monsterPatchPoints = []monsterPatchPoint{
 	{
 		ID:            "monster_stun",
 		Name:          "怪物多倍昏厥条",
-		RVA:           0xB23848, // 2.0.4; was 0xB228A8
+		RVA:           0xB44F48,
 		Pattern:       []byte{0xC5, 0xFA, 0x58, 0x86, 0x60, 0x00, 0x00, 0x00, 0xC5, 0xFA, 0x5D, 0x86, 0x64, 0x00, 0x00, 0x00, 0xC5, 0xFA, 0x11, 0x86, 0x60, 0x00, 0x00, 0x00},
 		PatternMask:   []bool{true, true, true, true, true, false, false, false, true, true, true, true, true, false, false, false, true, true, true, true, true, false, false, false},
 		PatternOffset: 0,
@@ -2507,7 +2507,7 @@ var monsterPatchPoints = []monsterPatchPoint{
 	{
 		ID:            "overdrive_state",
 		Name:          "怪物 Overdrive 状态",
-		RVA:           0x23C6926, // 2.0.4; was 0x22C5986
+		RVA:           0x23159B6,
 		Pattern:       []byte{0x8B, 0x46, 0x10, 0x83, 0xF8, 0x03, 0x0F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x83, 0xF8, 0x01, 0x0F, 0x84, 0x00, 0x00, 0x00, 0x00},
 		PatternMask:   []bool{true, true, true, true, true, true, true, true, false, false, false, false, true, true, true, true, true, false, false, false, false},
 		PatternOffset: 0,
@@ -2517,7 +2517,7 @@ var monsterPatchPoints = []monsterPatchPoint{
 	{
 		ID:            "od_rate",
 		Name:          "OD条变化率",
-		RVA:           0x22C75F0, // 2.0.6; was 0x2C6FD0 (2.0.5), 0x23C6DF0 (2.0.4)
+		RVA:           0x2315E80,
 		Pattern:       []byte{0x80, 0x79, 0x50, 0x00, 0x74, 0x13, 0x48, 0x03, 0x51, 0x18},
 		PatternMask:   []bool{true, true, true, true, true, true, true, true, true, true},
 		PatternOffset: 0,
@@ -2527,7 +2527,7 @@ var monsterPatchPoints = []monsterPatchPoint{
 	{
 		ID:            "inventory_set_45",
 		Name:          "设置背包物品数量为 45",
-		RVA:           0x34F8C1, // 2.0.5; was 0x34F8F1
+		RVA:           0x351171,
 		Pattern:       []byte{0x41, 0x01, 0x76, 0x04, 0x4C, 0x89, 0xE1},
 		PatternMask:   []bool{true, true, true, true, true, true, true},
 		PatternOffset: 0,
@@ -2830,18 +2830,54 @@ func (a *App) MonsterEnhanceInject() (MonsterEnhanceResult, error) {
 	return a.MonsterEnhanceSetEnabled(true)
 }
 
-var overdriveStateSuffixPattern = []byte{0x0F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x83, 0xF8, 0x01, 0x0F, 0x84, 0x00, 0x00, 0x00, 0x00}
-var overdriveStateSuffixMask = []bool{true, true, false, false, false, false, true, true, true, true, true, false, false, false, false}
+var overdriveStateSuffixPattern = []byte{
+	0x0F, 0x84, 0x00, 0x00, 0x00, 0x00,
+	0x83, 0xF8, 0x01,
+	0x0F, 0x84, 0x00, 0x00, 0x00, 0x00,
+	0xC5, 0xF8, 0x57, 0xC0,
+	0x85, 0xC0,
+	0x0F, 0x85, 0x00, 0x00, 0x00, 0x00,
+	0xC5, 0xFA, 0x10, 0x76, 0x20,
+}
+var overdriveStateSuffixMask = []bool{
+	true, true, false, false, false, false,
+	true, true, true,
+	true, true, false, false, false, false,
+	true, true, true, true,
+	true, true,
+	true, true, false, false, false, false,
+	true, true, true, true, true,
+}
 
-func (a *App) resolveOverdriveStateFromStableSuffix(point *monsterPatchPoint) (uintptr, error) {
-	match, err := a.scanPatternUnique(overdriveStateSuffixPattern, overdriveStateSuffixMask, point.Name+" AOB 后缀")
+var monsterHPAltSuffixPattern = []byte{
+	0x48, 0x29, 0xD9, 0x48, 0x0F, 0x43, 0xD1, 0xB9, 0x01, 0x00, 0x00, 0x00,
+	0x48, 0x0F, 0x47, 0xCA, 0x85, 0xFF, 0x48, 0x0F, 0x44, 0xCA, 0x48, 0x89, 0x48, 0x10,
+}
+
+var defenseMultiplierSuffixPattern = []byte{
+	0x72, 0x0F, 0xC7, 0x86, 0xD4, 0x00, 0x00, 0x00, 0xFF, 0xE0, 0xF5, 0x05, 0xB8, 0xFF, 0xE0, 0xF5, 0x05,
+}
+
+var inventorySet45SuffixPattern = []byte{
+	0x41, 0x8B, 0x0C, 0x24, 0x31, 0xC0, 0x85, 0xC9, 0x0F, 0x4F, 0xC1, 0x41, 0x39,
+	0xC7, 0x41, 0x0F, 0x4C, 0xC7, 0x39, 0xC1, 0x74, 0x0C, 0x41, 0x89, 0x04, 0x24,
+}
+
+func (a *App) resolveFromStableSuffix(point *monsterPatchPoint, pattern []byte, mask []bool, backOffset uintptr) (uintptr, error) {
+	if mask == nil {
+		mask = make([]bool, len(pattern))
+		for i := range mask {
+			mask[i] = true
+		}
+	}
+	match, err := a.scanPatternUnique(pattern, mask, point.Name+" AOB 后缀")
 	if err != nil {
 		return 0, err
 	}
-	if match < uintptr(len(point.Original)) {
+	if match < backOffset {
 		return 0, fmt.Errorf("%s AOB 目标地址无效", point.Name)
 	}
-	target := match - uintptr(len(point.Original))
+	target := match - backOffset
 	entry := make([]byte, len(point.Original))
 	if err := readProcessMemory(a.hProcess, target, unsafe.Pointer(&entry[0]), uintptr(len(entry))); err != nil {
 		return 0, fmt.Errorf("读取%s AOB 目标失败: %w", point.Name, err)
@@ -2850,6 +2886,10 @@ func (a *App) resolveOverdriveStateFromStableSuffix(point *monsterPatchPoint) (u
 		return 0, fmt.Errorf("%s AOB 目标字节未知: %s", point.Name, bytesToHex(entry))
 	}
 	return target, nil
+}
+
+func (a *App) resolveOverdriveStateFromStableSuffix(point *monsterPatchPoint) (uintptr, error) {
+	return a.resolveFromStableSuffix(point, overdriveStateSuffixPattern, overdriveStateSuffixMask, 6)
 }
 
 var monsterStunSuffix = []byte{0xC5, 0xFA, 0x5D, 0x86, 0x64, 0x08, 0x00, 0x00, 0xC5, 0xFA, 0x11, 0x86, 0x60, 0x08, 0x00, 0x00}
@@ -2858,56 +2898,22 @@ var monsterStunSuffix = []byte{0xC5, 0xFA, 0x5D, 0x86, 0x64, 0x08, 0x00, 0x00, 0
 // consumed by the hook; everything after it stays untouched, even while the hook is active).
 var odRateSuffixPattern = []byte{0x48, 0xC7, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF, 0x48, 0x0F, 0x43, 0xC2, 0x48, 0x89, 0x41, 0x18, 0xC3}
 
-// Second OD-gauge accumulation path (Beelzebub-style bosses): inlined into
-// their update function. Hooked together with the vtable+72 point by the DLL.
-const odRateInlineRVA = 0x2B3FFFE // 2.0.6; was 0x2B3F92E (2.0.5)
+// Inline OD-gauge accumulation paths hooked together with the vtable+72 point by the DLL.
+const (
+	odRateInlineRVA    = 0x2B9EFCE // Beelzebub-style bosses
+	odRateInlineRVAAlt = 0x2B0B142 // generic inline path
+	odRateSharedRVA    = 0x3B40CEA // shared Seofon/Tweyen path
+)
 
 var odRateInlineOriginal = []byte{0x48, 0x03, 0x7E, 0x18, 0x48, 0xC7, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF, 0x48, 0x0F, 0x43, 0xC7, 0x48, 0x89, 0x46, 0x18}
+var odRateSharedOriginal = []byte{0x80, 0x78, 0x50, 0x00, 0x74, 0x13, 0x48, 0x03, 0x70, 0x18, 0x48, 0xC7, 0xC1, 0xFF, 0xFF, 0xFF, 0xFF, 0x48, 0x0F, 0x43, 0xCE, 0x48, 0x89, 0x48, 0x18}
 
 func (a *App) resolveOdRateFromStableSuffix(point *monsterPatchPoint) (uintptr, error) {
-	mask := make([]bool, len(odRateSuffixPattern))
-	for i := range mask {
-		mask[i] = true
-	}
-	match, err := a.scanPatternUnique(odRateSuffixPattern, mask, point.Name+" AOB 后缀")
-	if err != nil {
-		return 0, err
-	}
-	if match < uintptr(len(point.Original)) {
-		return 0, fmt.Errorf("%s AOB 目标地址无效", point.Name)
-	}
-	target := match - uintptr(len(point.Original))
-	entry := make([]byte, len(point.Original))
-	if err := readProcessMemory(a.hProcess, target, unsafe.Pointer(&entry[0]), uintptr(len(entry))); err != nil {
-		return 0, fmt.Errorf("读取%s AOB 目标失败: %w", point.Name, err)
-	}
-	if !bytesEqual(entry, point.Original) && (len(entry) == 0 || entry[0] != 0xE9) {
-		return 0, fmt.Errorf("%s AOB 目标字节未知: %s", point.Name, bytesToHex(entry))
-	}
-	return target, nil
+	return a.resolveFromStableSuffix(point, odRateSuffixPattern, nil, uintptr(len(point.Original)))
 }
 
 func (a *App) resolveMonsterStunFromStableSuffix(point *monsterPatchPoint) (uintptr, error) {
-	mask := make([]bool, len(monsterStunSuffix))
-	for i := range mask {
-		mask[i] = true
-	}
-	match, err := a.scanPatternUnique(monsterStunSuffix, mask, point.Name+" AOB 后缀")
-	if err != nil {
-		return 0, err
-	}
-	if match < uintptr(len(point.Original)) {
-		return 0, fmt.Errorf("%s AOB 目标地址无效", point.Name)
-	}
-	target := match - uintptr(len(point.Original))
-	entry := make([]byte, len(point.Original))
-	if err := readProcessMemory(a.hProcess, target, unsafe.Pointer(&entry[0]), uintptr(len(entry))); err != nil {
-		return 0, fmt.Errorf("读取%s AOB 目标失败: %w", point.Name, err)
-	}
-	if !bytesEqual(entry, point.Original) && (len(entry) == 0 || entry[0] != 0xE9) {
-		return 0, fmt.Errorf("%s AOB 目标字节未知: %s", point.Name, bytesToHex(entry))
-	}
-	return target, nil
+	return a.resolveFromStableSuffix(point, monsterStunSuffix, nil, uintptr(len(point.Original)))
 }
 
 var monsterDamageNewPrefix = []byte{0x48, 0x89, 0x51, 0x18, 0x48, 0x89, 0x51, 0x10, 0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0x48, 0x89, 0x51, 0x18, 0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC}
@@ -3080,6 +3086,27 @@ func (a *App) resolveMonsterPatchTarget(point *monsterPatchPoint) (uintptr, erro
 				return 0, errors.Join(err, prefixErr)
 			}
 			a.monsterHPAddr = target
+			return target, nil
+		case "monster_hp_alt":
+			target, suffixErr := a.resolveFromStableSuffix(point, monsterHPAltSuffixPattern, nil, 6)
+			if suffixErr != nil {
+				return 0, errors.Join(err, suffixErr)
+			}
+			a.monsterHPAltAddr = target
+			return target, nil
+		case "defense_multiplier":
+			target, suffixErr := a.resolveFromStableSuffix(point, defenseMultiplierSuffixPattern, nil, 5)
+			if suffixErr != nil {
+				return 0, errors.Join(err, suffixErr)
+			}
+			a.defenseMultiplierAddr = target
+			return target, nil
+		case "inventory_set_45":
+			target, suffixErr := a.resolveFromStableSuffix(point, inventorySet45SuffixPattern, nil, 12)
+			if suffixErr != nil {
+				return 0, errors.Join(err, suffixErr)
+			}
+			a.inventorySet45Addr = target
 			return target, nil
 		default:
 			return 0, err
@@ -3257,16 +3284,26 @@ func (a *App) restoreMonsterEnhance(id string) error {
 		}
 	}
 	if (id == "od_rate" || id == "all") && a.moduleBase != 0 {
-		// Restore the second (inlined) OD-gauge accumulation point that the
-		// od_rate hook also patches (Beelzebub-style bosses).
-		inlineAddr := a.moduleBase + odRateInlineRVA
-		current := make([]byte, len(odRateInlineOriginal))
-		if err := readProcessMemory(a.hProcess, inlineAddr, unsafe.Pointer(&current[0]), uintptr(len(current))); err != nil {
-			return fmt.Errorf("读取OD条变化率内联点失败: %w", err)
+		// Restore the three inlined OD-gauge accumulation points that the
+		// od_rate hook also patches.
+		inlinePoints := []struct {
+			rva  uintptr
+			orig []byte
+		}{
+			{rva: odRateInlineRVA, orig: odRateInlineOriginal},
+			{rva: odRateInlineRVAAlt, orig: odRateInlineOriginal},
+			{rva: odRateSharedRVA, orig: odRateSharedOriginal},
 		}
-		if len(current) > 0 && current[0] == 0xE9 {
-			if err := writeCodeMemory(a.hProcess, inlineAddr, odRateInlineOriginal); err != nil {
-				return fmt.Errorf("恢复OD条变化率内联点失败: %w", err)
+		for _, inline := range inlinePoints {
+			inlineAddr := a.moduleBase + inline.rva
+			current := make([]byte, len(inline.orig))
+			if err := readProcessMemory(a.hProcess, inlineAddr, unsafe.Pointer(&current[0]), uintptr(len(current))); err != nil {
+				return fmt.Errorf("读取OD条变化率内联点失败: %w", err)
+			}
+			if len(current) > 0 && current[0] == 0xE9 {
+				if err := writeCodeMemory(a.hProcess, inlineAddr, inline.orig); err != nil {
+					return fmt.Errorf("恢复OD条变化率内联点失败: %w", err)
+				}
 			}
 		}
 	}
