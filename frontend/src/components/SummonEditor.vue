@@ -25,7 +25,9 @@ const currentSubParam = computed(() => {
 })
 const subParamMaxLevel = computed(() => {
   const sp = currentSubParam.value
-  return sp && Number.isInteger(sp.maxLevel) && sp.maxLevel > 0 ? sp.maxLevel : 9
+  if (!sp) return 9
+  if (Number.isInteger(sp.maxLevel) && sp.maxLevel >= 0) return sp.maxLevel
+  return Array.isArray(sp.values) && sp.values.length > 0 ? sp.values.length - 1 : 9
 })
 function subParamValueLabel(level) {
   const sp = currentSubParam.value
@@ -35,8 +37,9 @@ function subParamValueLabel(level) {
   return t('wrightstone.summon.labels.subParamValue', { level: idx, value: v, suffix: sp.isPercent ? '%' : '' })
 }
 // 切换副参数后, 若当前档位超出新副参数上限则钳制, 避免下拉显示空值
-watch(subParamMaxLevel, (max) => {
-  if (Number.parseInt(edit.subParamLevel, 10) > max) edit.subParamLevel = String(max)
+watch([currentSubParam, subParamMaxLevel], ([, max]) => {
+  const parsed = Number.parseInt(edit.subParamLevel, 10)
+  if (Number.isInteger(parsed) && parsed > max) edit.subParamLevel = String(max)
 })
 const filteredTypes = computed(() => {
   const query = typeFilter.value.trim()
@@ -74,13 +77,30 @@ function rarityLabel(item) {
   const cost = typeByHash.value.get(item.typeHash)?.cost
   return rarityLabelsByCost[cost] || String(item.rank)
 }
+const SUMMON_MAIN_TRAIT_MAX_LEVEL = 15
+
 function parseHash(value, label) {
   const text = String(value).trim()
   const parsed = /^0x/i.test(text) ? Number.parseInt(text, 16) : Number.parseInt(text, 10)
   if (!Number.isInteger(parsed) || parsed < 0 || parsed > 0xFFFFFFFF) throw new Error(t('wrightstone.summon.errors.unsignedInteger', { label }))
   return parsed >>> 0
 }
-function traitMax(hash) { return traitByHash.value.get(parseHash(hash, t('wrightstone.summon.fields.mainTrait')))?.maxLevel || 999 }
+function traitMax(hash) {
+  let parsed
+  try {
+    parsed = parseHash(hash, t('wrightstone.summon.fields.mainTrait'))
+  } catch {
+    return SUMMON_MAIN_TRAIT_MAX_LEVEL
+  }
+  const maxLevel = traitByHash.value.get(parsed)?.maxLevel
+  return Number.isInteger(maxLevel) && maxLevel > 0 ? Math.min(maxLevel, SUMMON_MAIN_TRAIT_MAX_LEVEL) : SUMMON_MAIN_TRAIT_MAX_LEVEL
+}
+
+watch(() => edit.mainTraitHash, (hash) => {
+  const max = traitMax(hash)
+  const parsed = Number.parseInt(edit.mainTraitLevel, 10)
+  if (Number.isInteger(parsed) && parsed > max) edit.mainTraitLevel = String(max)
+})
 
 function load() {
   loading.value = true

@@ -39,6 +39,18 @@
       "displayNameEn": "Chain Burst Damage Up ★"
     },
     {
+      "hash": "0x6851EBAE",
+      "displayName": "奥义连锁伤害（特·最高120%）",
+      "maxLevel": 2,
+      "isPercent": true,
+      "values": [
+        100,
+        110,
+        120
+      ],
+      "displayNameEn": "Chain Burst Damage Up ★★"
+    },
+    {
       "hash": "0xBC4E92CB",
       "displayName": "体力（低·最高2000）",
       "maxLevel": 9,
@@ -75,6 +87,18 @@
         5000
       ],
       "displayNameEn": "Health Up ★"
+    },
+    {
+      "hash": "0x2C0785CC",
+      "displayName": "体力（特·最高6000）",
+      "maxLevel": 2,
+      "isPercent": false,
+      "values": [
+        5000,
+        5500,
+        6000
+      ],
+      "displayNameEn": "Health Up ★★"
     },
     {
       "hash": "0xA3539FBB",
@@ -115,6 +139,18 @@
       "displayNameEn": "Skybound Art Damage Cap Up ★"
     },
     {
+      "hash": "0x9EEADC57",
+      "displayName": "奥义伤害上限（特·最高120%）",
+      "maxLevel": 2,
+      "isPercent": true,
+      "values": [
+        100,
+        110,
+        120
+      ],
+      "displayNameEn": "Skybound Art Damage Cap Up ★★"
+    },
+    {
       "hash": "0x75138D21",
       "displayName": "奥义伤害（低·最高20%）",
       "maxLevel": 9,
@@ -151,6 +187,18 @@
         30
       ],
       "displayNameEn": "Skybound Art Damage Up ★"
+    },
+    {
+      "hash": "0x61D46BE4",
+      "displayName": "奥义伤害（特·最高40%）",
+      "maxLevel": 2,
+      "isPercent": true,
+      "values": [
+        30,
+        35,
+        40
+      ],
+      "displayNameEn": "Skybound Art Damage Up ★★"
     },
     {
       "hash": "0xA8900C80",
@@ -191,6 +239,18 @@
       "displayNameEn": "Attack Power Up ★"
     },
     {
+      "hash": "0x1C02614A",
+      "displayName": "攻击力（特·最高4000）",
+      "maxLevel": 2,
+      "isPercent": false,
+      "values": [
+        3000,
+        3500,
+        4000
+      ],
+      "displayNameEn": "Attack Power Up ★★"
+    },
+    {
       "hash": "0xF7B0316F",
       "displayName": "昏厥（低·最高1.5）",
       "maxLevel": 9,
@@ -227,6 +287,18 @@
         2
       ],
       "displayNameEn": "Stun Power Up ★"
+    },
+    {
+      "hash": "0x60684F1B",
+      "displayName": "昏厥（特·最高2.2）",
+      "maxLevel": 2,
+      "isPercent": false,
+      "values": [
+        2,
+        2.1,
+        2.2
+      ],
+      "displayNameEn": "Stun Power Up ★★"
     },
     {
       "hash": "0xA66241C9",
@@ -267,6 +339,18 @@
       "displayNameEn": "Normal Attack Damage Cap Up ★"
     },
     {
+      "hash": "0x36A671FF",
+      "displayName": "普通攻击伤害上限（特·最高120%）",
+      "maxLevel": 2,
+      "isPercent": true,
+      "values": [
+        100,
+        110,
+        120
+      ],
+      "displayNameEn": "Normal Attack Damage Cap Up ★★"
+    },
+    {
       "hash": "0x00D171E0",
       "displayName": "暴击率（低·最高20%）",
       "maxLevel": 9,
@@ -303,6 +387,18 @@
         30
       ],
       "displayNameEn": "Critical Hit Rate Up ★"
+    },
+    {
+      "hash": "0xFE898CD5",
+      "displayName": "暴击率（特·最高40%）",
+      "maxLevel": 2,
+      "isPercent": true,
+      "values": [
+        30,
+        35,
+        40
+      ],
+      "displayNameEn": "Critical Hit Rate Up ★★"
     },
     {
       "hash": "0x2270BC40",
@@ -343,6 +439,18 @@
       "displayNameEn": "Healing Cap Up ★"
     },
     {
+      "hash": "0x61D16DE9",
+      "displayName": "HP回复上限（特·最高85%）",
+      "maxLevel": 2,
+      "isPercent": true,
+      "values": [
+        75,
+        80,
+        85
+      ],
+      "displayNameEn": "Healing Cap Up ★★"
+    },
+    {
       "hash": "0x2FFB509F",
       "displayName": "能力伤害上限（低·最高50%）",
       "maxLevel": 9,
@@ -381,6 +489,18 @@
       "displayNameEn": "Skill Damage Cap Up ★"
     },
     {
+      "hash": "0xD59642C4",
+      "displayName": "能力伤害上限（特·最高120%）",
+      "maxLevel": 2,
+      "isPercent": true,
+      "values": [
+        100,
+        110,
+        120
+      ],
+      "displayNameEn": "Skill Damage Cap Up ★★"
+    },
+    {
       "hash": "0x664E8E32",
       "displayName": "能力伤害（低·最高20%）",
       "maxLevel": 9,
@@ -417,6 +537,18 @@
         30
       ],
       "displayNameEn": "Skill Damage Up ★"
+    },
+    {
+      "hash": "0x31AE119A",
+      "displayName": "能力伤害（特·最高40%）",
+      "maxLevel": 2,
+      "isPercent": true,
+      "values": [
+        30,
+        35,
+        40
+      ],
+      "displayNameEn": "Skill Damage Up ★★"
     }
   ]
 }
