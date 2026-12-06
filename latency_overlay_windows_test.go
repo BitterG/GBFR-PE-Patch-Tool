@@ -224,3 +224,14 @@ func TestLatencyOverlayBuildTextDrawsConnectingAndPlaceholder(t *testing.T) {
 			foundDirect, foundRelay, foundLocal, foundConnecting, foundPlaceholderDash)
 	}
 }
+
+func TestLatencyOverlayDisconnectedStandalonePlaceholder(t *testing.T) {
+	o := newLatencyOverlayWindow()
+	o.setSnapshot(LatencySnapshot{OK: false})
+	if o.subtitle != "请启动游戏并加入联机房间" {
+		t.Fatalf("unexpected disconnected subtitle: %q", o.subtitle)
+	}
+	if len(o.rows) != 1 || o.rows[0].Name != "等待连接游戏…" || o.rows[0].Slot != -1 {
+		t.Fatalf("unexpected disconnected placeholder row: %+v", o.rows)
+	}
+}

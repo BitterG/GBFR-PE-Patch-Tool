@@ -1,15 +1,11 @@
 package backend
 
 import (
-	"embed"
 	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
 )
-
-//go:embed data/wrightstones.json data/wrightstone_traits.json
-var wrightstoneDataFiles embed.FS
 
 type WrightstoneDef struct {
 	InternalID     string `json:"internalId"`

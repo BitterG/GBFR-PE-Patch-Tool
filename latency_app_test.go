@@ -48,15 +48,7 @@ func latencyTestParty() latencyBridgeParty {
 	party.Region = "WestEurope"
 	party.RelayRTTMs = 295
 	party.LocalEntityID = "F7636E318D366FF4"
-	party.Peers = []struct {
-		Local           bool   `json:"local"`
-		EntityID        string `json:"entity_id"`
-		UniqueID        uint32 `json:"unique_id"`
-		RTTMs           int    `json:"rtt_ms"`
-		ConnectionState string `json:"connection_state"`
-		IsRelay         bool   `json:"is_relay"`
-		ConnectionType  string `json:"connection_type"`
-	}{
+	party.Peers = []latencyBridgePeer{
 		{Local: true, EntityID: "F7636E318D366FF4", UniqueID: 4, RTTMs: -1, ConnectionState: "connected", IsRelay: true, ConnectionType: "relay"},
 		{EntityID: "86F865409655059B", UniqueID: 1, RTTMs: 176, ConnectionState: "connected", ConnectionType: "direct"},
 		{EntityID: "DABA2FB37C18FFB9", UniqueID: 2, RTTMs: 529, ConnectionState: "connected", IsRelay: true, ConnectionType: "relay"},
@@ -155,6 +147,119 @@ func TestFindLeaderMemberRequiresNameAndPlatform(t *testing.T) {
 	if index := findLeaderMember(members, "苦瓜", ""); index < 0 || members[index].Name != "苦瓜" {
 		t.Fatalf("leader lookup without platform info should match by name, got %d", index)
 	}
+
+	// Switch 2 与 Windows（enum=0）必须参与精确平台匹配，不能把 0 当成“未知平台”。
+	crossMembers := []latencyMemberName{
+		{Platform: "Steam", Account: "1001", Name: "Rin"},
+		{Platform: "Switch2", Account: "2002", Name: "Rin"},
+		{Platform: "Windows", Account: "3003", Name: "Rin"},
+	}
+	if index := findLeaderMember(crossMembers, "Rin", "Switch 2"); index != 1 {
+		t.Fatalf("Switch 2 leader should match Switch2 member (idx 1), got %d", index)
+	}
+	if index := findLeaderMember(crossMembers, "Rin", "Windows"); index != 2 {
+		t.Fatalf("Windows leader (enum=0) should match Windows member (idx 2), got %d", index)
+	}
+	if index := findLeaderMember(crossMembers[:2], "Rin", "Windows"); index != -1 {
+		t.Fatalf("Windows leader must not match Steam/Switch2 members, got %d", index)
+	}
+	if index := findLeaderMember(crossMembers[:1], "Rin", "Switch 2"); index != -1 {
+		t.Fatalf("Switch 2 leader must not match Steam member, got %d", index)
+	}
+}
+
+func TestLatencyPlatformEnumMapping(t *testing.T) {
+	labelCases := []struct {
+		id   int
+		want string
+	}{
+		{0, "Windows"},
+		{1, "Steam"},
+		{2, "PS4"},
+		{3, "PS5"},
+		{4, ""},
+		{5, "Switch 2"},
+		{-1, ""},
+		{99, ""},
+	}
+	for _, tc := range labelCases {
+		if got := latencyPlatformLabel(tc.id); got != tc.want {
+			t.Fatalf("latencyPlatformLabel(%d) = %q, want %q", tc.id, got, tc.want)
+		}
+	}
+
+	idCases := []struct {
+		label string
+		want  int
+	}{
+		{"Windows", 0},
+		{"  windows ", 0},
+		{"Steam", 1},
+		{"PlayStation4", 2},
+		{"PS4", 2},
+		{"PlayStation5", 3},
+		{"ps5", 3},
+		{"Switch2", 5},
+		{"Switch 2", 5},
+		{"ns2", 5},
+		{"", -1},
+		{"Xbox", -1},
+		{"XboxOne", -1},
+		{"XboxSeries", -1},
+		{"unknown", -1},
+	}
+	for _, tc := range idCases {
+		if got := latencyPlatformID(tc.label); got != tc.want {
+			t.Fatalf("latencyPlatformID(%q) = %d, want %d", tc.label, got, tc.want)
+		}
+	}
+}
+
+func TestBuildLatencySnapshotLeaderPlatformEdgeCases(t *testing.T) {
+	makeSnap := func(rawPlatform string, includeProp bool) LatencySnapshot {
+		health := latencyJoinSeqHealth()
+		props := []latencyBridgeProp{
+			{K: "id_container", V: "10 0:28CB44AEE8F22D24:1 1:F7636E318D366FF4:8"},
+			{K: "leader_name", V: "HostA"},
+		}
+		if includeProp {
+			props = append(props, latencyBridgeProp{K: "leader_platform", V: rawPlatform})
+		}
+		health.LobbyProbe.LobbyProps = props
+		return buildLatencySnapshot("http://127.0.0.1:28810", latencyJoinSeqParty(), health, latencyTestLocalAccount)
+	}
+
+	cases := []struct {
+		name        string
+		raw         string
+		includeProp bool
+		want        string
+	}{
+		{"missing leader_platform stays empty", "", false, ""},
+		{"empty leader_platform stays empty", "", true, ""},
+		{"whitespace leader_platform stays empty", "   ", true, ""},
+		{"non-numeric leader_platform stays empty", "invalid", true, ""},
+		{"minus one stays empty", "-1", true, ""},
+		{"reserved 4 stays empty", "4", true, ""},
+		{"0 resolves to Windows", "0", true, "Windows"},
+		{"5 resolves to Switch 2", "5", true, "Switch 2"},
+	}
+	for _, tc := range cases {
+		snap := makeSnap(tc.raw, tc.includeProp)
+		if snap.HostPlatform != tc.want {
+			t.Fatalf("%s: HostPlatform = %q, want %q", tc.name, snap.HostPlatform, tc.want)
+		}
+		var host LatencyPeer
+		for _, p := range snap.Players {
+			if p.Leader {
+				host = p
+				break
+			}
+		}
+		if host.Platform != tc.want {
+			t.Fatalf("%s: host peer Platform = %q, want %q", tc.name, host.Platform, tc.want)
+		}
+	}
 }
 
 func TestBuildLatencySnapshotMarksHostWhenLeaderNameMatches(t *testing.T) {
@@ -251,15 +356,7 @@ func TestBuildLatencySnapshotUsesDeterministicNamesOnly(t *testing.T) {
 func TestBuildLatencySnapshotExclusionWhenSingleCandidate(t *testing.T) {
 	party := latencyTestParty()
 	// 只留房主和一个陌生端点：陌生端点在名册里只剩一个候选 → 排除法可以确定。
-	party.Peers = []struct {
-		Local           bool   `json:"local"`
-		EntityID        string `json:"entity_id"`
-		UniqueID        uint32 `json:"unique_id"`
-		RTTMs           int    `json:"rtt_ms"`
-		ConnectionState string `json:"connection_state"`
-		IsRelay         bool   `json:"is_relay"`
-		ConnectionType  string `json:"connection_type"`
-	}{
+	party.Peers = []latencyBridgePeer{
 		{EntityID: "86F865409655059B", UniqueID: 1, RTTMs: 176, ConnectionState: "connected", ConnectionType: "direct"},
 		{Local: true, EntityID: "F7636E318D366FF4", UniqueID: 4, RTTMs: -1, ConnectionState: "connected", IsRelay: true, ConnectionType: "relay"},
 	}
@@ -417,15 +514,7 @@ func latencyJoinSeqParty() latencyBridgeParty {
 	party.InNetwork = true
 	party.ConnectionState = "connected"
 	party.LocalEntityID = "F7636E318D366FF4"
-	party.Peers = []struct {
-		Local           bool   `json:"local"`
-		EntityID        string `json:"entity_id"`
-		UniqueID        uint32 `json:"unique_id"`
-		RTTMs           int    `json:"rtt_ms"`
-		ConnectionState string `json:"connection_state"`
-		IsRelay         bool   `json:"is_relay"`
-		ConnectionType  string `json:"connection_type"`
-	}{
+	party.Peers = []latencyBridgePeer{
 		{Local: true, EntityID: "F7636E318D366FF4", UniqueID: 3, RTTMs: -1, ConnectionState: "connected", IsRelay: true, ConnectionType: "relay"},
 		{EntityID: "28CB44AEE8F22D24", UniqueID: 4, RTTMs: 362, ConnectionState: "connected", ConnectionType: "direct"},
 		{EntityID: "8444E4F8E71E0C90", UniqueID: 1, RTTMs: 199, ConnectionState: "connected", IsRelay: true, ConnectionType: "relay"},
@@ -481,6 +570,10 @@ func TestBuildLatencySnapshotUsesJoinSeqForHost(t *testing.T) {
 	}
 	if host.Name != "與妳相戀到生命盡頭" || host.NameSource != "leader" {
 		t.Fatalf("leader name should come from leader_name, got %+v", host)
+	}
+	// 真实样本 leader_platform = "5" 对应任天堂 Switch 2。
+	if snapshot.HostPlatform != "Switch 2" || host.Platform != "Switch 2" {
+		t.Fatalf("leader_platform=5 should resolve to Switch 2, got snapshot=%q host=%q", snapshot.HostPlatform, host.Platform)
 	}
 
 	// uid 最小（=1）的那个端点绝不能被当成房主。
@@ -840,9 +933,9 @@ func TestLatencyMemParsersAndAOBResolver(t *testing.T) {
 		t.Fatalf("heap string mismatch: got %q, want %q", gotHeap, heapText)
 	}
 
-	// 2. PlayFabLobbyMember（0x60 字节）解析。
+	// 2. PlayFabLobbyMember（0x60 字节）解析（实测活跃成员 +0x00 为 0）。
 	memberRaw := make([]byte, 0x60)
-	memberRaw[0x00] = 1 // valid
+	memberRaw[0x00] = 0 // 实测活跃成员为 0
 	memberRaw[0x01] = 0 // is_local
 	memberRaw[0x02] = 1 // is_owner
 	entityStr := "86F865409655059B"
@@ -864,6 +957,46 @@ func TestLatencyMemParsersAndAOBResolver(t *testing.T) {
 		parsed.Platform != "Steam" || parsed.PlatformAccount != "76561198342474722" ||
 		parsed.PlatformName != "Chiyo" || !parsed.IsOwner || parsed.IsLocal {
 		t.Fatalf("lobby member parse mismatch: ok=%v %+v", ok, parsed)
+	}
+
+	// 2b. PlayFabLobbyMember 平台枚举边界：Switch 2 (5)、Windows (0)、未同步全零 (0+空账号/空名)、未设置 (0xFFFFFFFF)、保留值 (4)。
+	platformCases := []struct {
+		name         string
+		rawPlatform  uint32
+		account      uint64
+		platformName string
+		want         string
+	}{
+		{"Switch 2 (5)", 5, 9000123456789, "LinkNS2", "Switch 2"},
+		{"Windows (0) with account+name", 0, 1000123456789, "WinPlayer", "Windows"},
+		{"Windows (0) with name only", 0, 0, "WinPlayer", "Windows"},
+		{"Zero-initialized unsynced (0, no account/name)", 0, 0, "", ""},
+		{"Unset (0xFFFFFFFF -> -1)", 0xFFFFFFFF, 9000123456789, "PendingPeer", ""},
+		{"Reserved (4)", 4, 9000123456789, "ReservedPeer", ""},
+	}
+	for _, tc := range platformCases {
+		buf := make([]byte, 0x60)
+		binary.LittleEndian.PutUint64(buf[0x08:0x10], 0x300000)
+		binary.LittleEndian.PutUint64(buf[0x18:0x20], uint64(len(entityStr)))
+		binary.LittleEndian.PutUint64(buf[0x20:0x28], 31)
+		binary.LittleEndian.PutUint32(buf[0x28:0x2C], 1)
+		binary.LittleEndian.PutUint32(buf[0x2C:0x30], 2)
+		binary.LittleEndian.PutUint32(buf[0x30:0x34], tc.rawPlatform)
+		binary.LittleEndian.PutUint64(buf[0x38:0x40], tc.account)
+		if tc.platformName != "" {
+			copy(buf[0x40:], []byte(tc.platformName))
+			binary.LittleEndian.PutUint64(buf[0x50:0x58], uint64(len(tc.platformName)))
+			binary.LittleEndian.PutUint64(buf[0x58:0x60], 15)
+		}
+		got, ok := parseLatencyLobbyMember(buf, 0x28, func(addr uintptr, size uint64) ([]byte, error) {
+			return []byte(entityStr), nil
+		})
+		if !ok {
+			t.Fatalf("%s: expected valid lobby member", tc.name)
+		}
+		if got.Platform != tc.want {
+			t.Fatalf("%s: Platform = %q, want %q (%+v)", tc.name, got.Platform, tc.want, got)
+		}
 	}
 
 	// 3. AI 同伴过滤校验。
@@ -996,5 +1129,152 @@ func TestLatencyNameResolverPerEntityCacheSurvivesPeerSetChange(t *testing.T) {
 	latencyNames.mu.Unlock()
 	if !queued {
 		t.Fatalf("new unresolved peer should be queued in pending while scan is in flight")
+	}
+}
+
+func makeTestLatencyPartyShm() []byte {
+	buf := make([]byte, latencyShmSize)
+	binary.LittleEndian.PutUint32(buf[0:4], latencyShmMagic)
+	binary.LittleEndian.PutUint32(buf[4:8], latencyShmVersion)
+	binary.LittleEndian.PutUint32(buf[8:12], 4) // even seqlock
+	binary.LittleEndian.PutUint32(buf[12:16], latencyShmSize)
+	binary.LittleEndian.PutUint64(buf[16:24], 987654)
+	binary.LittleEndian.PutUint32(buf[24:28], 4242)
+	binary.LittleEndian.PutUint32(buf[28:32], 0x0F) // Alive|PartyDllLoaded|ManagerResolved|InNetwork
+	binary.LittleEndian.PutUint32(buf[32:36], 0)
+	binary.LittleEndian.PutUint32(buf[36:40], 48) // relay_rtt_ms
+	buf[40] = 1                                   // party_ready
+	buf[41] = 1                                   // in_network
+	buf[42] = 4                                   // peer_count
+	copy(buf[48:80], []byte("connected"))
+	copy(buf[80:112], []byte("JapanEast"))
+	copy(buf[112:176], []byte("F7636E318D366FF4"))
+
+	putPeer := func(idx int, local, isRelay, known byte, uid uint32, rtt int32, state, ctype, entity string) {
+		p := buf[latencyShmPeersOffset+idx*latencyShmPeerSize:]
+		p[0] = 1 // valid
+		p[1] = local
+		p[2] = isRelay
+		p[3] = known
+		binary.LittleEndian.PutUint32(p[4:8], uid)
+		binary.LittleEndian.PutUint32(p[8:12], uint32(rtt))
+		copy(p[16:40], []byte(state))
+		copy(p[40:64], []byte(ctype))
+		copy(p[64:128], []byte(entity))
+	}
+	putPeer(0, 0, 0, 1, 1, 62, "connected", "direct", "86F865409655059B")
+	putPeer(1, 0, 1, 1, 2, 185, "connected", "relay", "DABA2FB37C18FFB9")
+	putPeer(2, 0, 0, 1, 3, 94, "connected", "", "7BF77D09A415A364") // empty ctype -> inferred from known+isRelay
+	putPeer(3, 1, 0, 0, 4, -1, "connected", "", "F7636E318D366FF4")
+	return buf
+}
+
+func TestParseLatencyPartyShmValidAndErrors(t *testing.T) {
+	raw := makeTestLatencyPartyShm()
+	party, meta, err := parseLatencyPartyShm(raw, 4242)
+	if err != nil {
+		t.Fatalf("parseLatencyPartyShm failed: %v", err)
+	}
+	if !party.OK || !party.PartyHooked || !party.InNetwork || party.Region != "JapanEast" ||
+		party.RelayRTTMs != 48 || party.ConnectionState != "connected" || party.LocalEntityID != "F7636E318D366FF4" {
+		t.Fatalf("unexpected header parse: %+v meta=%+v", party, meta)
+	}
+	if len(party.Peers) != 4 {
+		t.Fatalf("expected 4 peers, got %d", len(party.Peers))
+	}
+	if party.Peers[0].RTTMs != 62 || party.Peers[0].IsRelay || party.Peers[0].ConnectionType != "direct" {
+		t.Fatalf("peer 0 mismatch: %+v", party.Peers[0])
+	}
+	if party.Peers[1].RTTMs != 185 || !party.Peers[1].IsRelay || party.Peers[1].ConnectionType != "relay" {
+		t.Fatalf("peer 1 mismatch: %+v", party.Peers[1])
+	}
+	if party.Peers[2].ConnectionType != "direct" {
+		t.Fatalf("peer 2 connection type should infer direct when known=1 && is_relay=0, got %+v", party.Peers[2])
+	}
+	if !party.Peers[3].Local || party.Peers[3].RTTMs != -1 {
+		t.Fatalf("peer 3 local mismatch: %+v", party.Peers[3])
+	}
+
+	// 校验奇数 seqlock（正在写入）、PID 不匹配、magic 错误与未存活标志均被拒绝。
+	badSeq := append([]byte(nil), raw...)
+	binary.LittleEndian.PutUint32(badSeq[8:12], 5)
+	if _, _, err := parseLatencyPartyShm(badSeq, 4242); err == nil {
+		t.Fatalf("odd seqlock must be rejected")
+	}
+	if _, _, err := parseLatencyPartyShm(raw, 9999); err == nil {
+		t.Fatalf("mismatched PID must be rejected")
+	}
+	dead := append([]byte(nil), raw...)
+	binary.LittleEndian.PutUint32(dead[28:32], 0)
+	if _, _, err := parseLatencyPartyShm(dead, 4242); err == nil {
+		t.Fatalf("dead collector flag must be rejected")
+	}
+	if _, _, err := parseLatencyPartyShm(raw[:100], 4242); err == nil {
+		t.Fatalf("truncated buffer must be rejected")
+	}
+}
+
+func TestStandaloneBuiltinLatencySnapshotWithoutHealth(t *testing.T) {
+	party, _, err := parseLatencyPartyShm(makeTestLatencyPartyShm(), 4242)
+	if err != nil {
+		t.Fatalf("parse shm: %v", err)
+	}
+	// 零 /health HTTP 数据，仅凭内置 patch_core.dll PartyWin 共享内存 + 确定性游戏内存快照即可完整展示。
+	snap := buildLatencySnapshotWithMemory("", party, latencyBridgeHealth{}, latencyTestLocalAccount, latencyTestMemorySnapshot())
+	snap.Source = "builtin"
+
+	if !snap.OK || !snap.InParty || snap.Source != "builtin" || snap.Region != "JapanEast" || snap.RelayRTTMs != 48 {
+		t.Fatalf("standalone snapshot header mismatch: %+v", snap)
+	}
+	if snap.HostName != "Nex" || snap.HostPlatform != "Steam" {
+		t.Fatalf("standalone host summary missing without /health: host=%q platform=%q", snap.HostName, snap.HostPlatform)
+	}
+	if len(snap.Players) != 4 || len(snap.Members) != 4 {
+		t.Fatalf("expected 4 players & 4 members without /health, got players=%d members=%d", len(snap.Players), len(snap.Members))
+	}
+	if snap.Players[0].Name != "Nex（Chiyo）" || snap.Players[0].RTTMs != 62 || snap.Players[0].Relay {
+		t.Fatalf("host peer mismatch: %+v", snap.Players[0])
+	}
+	if snap.Players[1].Name != "老八（a67spartanman）" || snap.Players[1].RTTMs != 185 || !snap.Players[1].Relay {
+		t.Fatalf("remote relay peer mismatch: %+v", snap.Players[1])
+	}
+	if snap.Players[3].Name != "苦瓜（苦瓜）" || !snap.Players[3].Local || snap.Players[3].RTTMs != -1 {
+		t.Fatalf("local peer mismatch: %+v", snap.Players[3])
+	}
+}
+
+func TestSelectLatencyPartySourcePriorityAndFallback(t *testing.T) {
+	builtinParty := latencyBridgeParty{OK: true, InNetwork: true, Region: "JapanEast"}
+	extParty := latencyBridgeParty{OK: true, InNetwork: true, Region: "WestEurope"}
+
+	// 1. 内置可用时优先选 builtin，不调用外部 HTTP 桥。
+	extCalled := false
+	p, _, src, errMsg := selectLatencyPartySource(
+		func() (latencyBridgeParty, bool, string) { return builtinParty, true, "" },
+		func() (latencyBridgeParty, latencyBridgeHealth, bool) {
+			extCalled = true
+			return extParty, latencyBridgeHealth{}, true
+		},
+	)
+	if src != "builtin" || p.Region != "JapanEast" || errMsg != "" || extCalled {
+		t.Fatalf("builtin should take priority without calling external: src=%q region=%q extCalled=%v", src, p.Region, extCalled)
+	}
+
+	// 2. 内置不可用、外部桥可用时平滑降级到 external。
+	p, _, src, errMsg = selectLatencyPartySource(
+		func() (latencyBridgeParty, bool, string) { return latencyBridgeParty{}, false, "builtin unavailable" },
+		func() (latencyBridgeParty, latencyBridgeHealth, bool) { return extParty, latencyBridgeHealth{}, true },
+	)
+	if src != "external" || p.Region != "WestEurope" || errMsg != "" {
+		t.Fatalf("should fall back to external bridge: src=%q region=%q err=%q", src, p.Region, errMsg)
+	}
+
+	// 3. 两者均不可用时返回内置错误提示，不再强制要求 xinput9_1_0.dll。
+	_, _, src, errMsg = selectLatencyPartySource(
+		func() (latencyBridgeParty, bool, string) { return latencyBridgeParty{}, false, "未检测到游戏进程，请先启动游戏" },
+		func() (latencyBridgeParty, latencyBridgeHealth, bool) { return latencyBridgeParty{}, latencyBridgeHealth{}, false },
+	)
+	if src != "" || errMsg != "未检测到游戏进程，请先启动游戏" {
+		t.Fatalf("disconnected status mismatch: src=%q err=%q", src, errMsg)
 	}
 }

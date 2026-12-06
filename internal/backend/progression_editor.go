@@ -1,7 +1,6 @@
 package backend
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -11,12 +10,6 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
-
-//go:embed data/items.json
-var progressionItemsJSON []byte
-
-//go:embed data/weapons.json
-var progressionWeaponsJSON []byte
 
 const (
 	itemIDType      uint32 = 1801

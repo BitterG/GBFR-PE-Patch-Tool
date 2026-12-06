@@ -414,11 +414,9 @@ func parseLatencyMSVCString(raw []byte, readHeap func(addr uintptr, size uint64)
 }
 
 // parseLatencyLobbyMember 解析单个 PlayFabLobbyMember（0x60 字节起）。
+// 实测 +0x00 在活跃成员上为 0（非 valid 标志），有效成员由非空 16 位 EntityID 判定。
 func parseLatencyLobbyMember(raw []byte, slotOff uint32, readHeap func(addr uintptr, size uint64) ([]byte, error)) (latencyMemLobbyMember, bool) {
 	if len(raw) < 0x60 {
-		return latencyMemLobbyMember{}, false
-	}
-	if raw[0x00] == 0 {
 		return latencyMemLobbyMember{}, false
 	}
 	entityRaw := parseLatencyMSVCString(raw[0x08:0x28], readHeap)
@@ -434,19 +432,24 @@ func parseLatencyLobbyMember(raw []byte, slotOff uint32, readHeap func(addr uint
 		slot = -1
 	}
 	joinSeq := int(int32(binary.LittleEndian.Uint32(raw[0x2C:0x30])))
-	platformID := int(binary.LittleEndian.Uint32(raw[0x30:0x34]))
+	platformID := int(int32(binary.LittleEndian.Uint32(raw[0x30:0x34])))
 	accountNum := binary.LittleEndian.Uint64(raw[0x38:0x40])
 	account := ""
 	if accountNum != 0 {
 		account = strconv.FormatUint(accountNum, 10)
 	}
 	platformName := parseLatencyMSVCString(raw[0x40:0x60], readHeap)
+	platform := latencyPlatformLabel(platformID)
+	// 防御全零未同步的成员结构体（+0x30==0 且无账号/平台昵称）被误判为 Windows。
+	if platformID == 0 && accountNum == 0 && platformName == "" {
+		platform = ""
+	}
 
 	return latencyMemLobbyMember{
 		EntityID:        entityID,
 		Slot:            slot,
 		JoinSeq:         joinSeq,
-		Platform:        latencyPlatformLabel(platformID),
+		Platform:        platform,
 		PlatformAccount: account,
 		PlatformName:    platformName,
 		IsLocal:         raw[0x01] != 0,
@@ -844,6 +847,8 @@ var latencyNameBlocklist = map[string]struct{}{
 	"playstation4":               {},
 	"playstation5":               {},
 	"playstation":                {},
+	"switch2":                    {},
+	"windows":                    {},
 	"xbox":                       {},
 	"xboxone":                    {},
 	"xboxseries":                 {},

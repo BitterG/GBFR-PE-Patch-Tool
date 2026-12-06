@@ -1,12 +1,12 @@
 @echo off
 setlocal
 
-echo [1/4] Building patch_core.dll (auto chat / monster hooks)...
+echo [1/5] Building patch_core.dll (auto chat / monster hooks)...
 cd /d "%~dp0" || exit /b %errorlevel%
 call build_dll.bat
 if errorlevel 1 exit /b %errorlevel%
 
-echo [2/4] Generating Wails bindings...
+echo [2/5] Generating Wails bindings...
 cd /d "%~dp0" || exit /b %errorlevel%
 if not exist "go.sum" (
 	echo Generating go.sum...
@@ -21,7 +21,7 @@ if errorlevel 1 (
 wails generate module
 if errorlevel 1 exit /b %errorlevel%
 
-echo [3/4] Building frontend...
+echo [3/5] Building frontend...
 cd /d "%~dp0frontend" || exit /b %errorlevel%
 if not exist "node_modules\pinyin-pro\package.json" (
 	echo Installing frontend dependencies...
@@ -37,9 +37,14 @@ if %errorlevel%==0 (
 )
 if errorlevel 1 exit /b %errorlevel%
 
-echo [4/4] Building Wails app...
+echo [4/5] Compressing embedded payloads...
 cd /d "%~dp0" || exit /b %errorlevel%
-wails build -s -skipembedcreate
+go run ./cmd/embedpack
+if errorlevel 1 exit /b %errorlevel%
+
+echo [5/5] Building Wails app...
+cd /d "%~dp0" || exit /b %errorlevel%
+wails build -s -skipembedcreate -trimpath -tags compress_embeds
 if errorlevel 1 exit /b %errorlevel%
 
 echo Build complete.

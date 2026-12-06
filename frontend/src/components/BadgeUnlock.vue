@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue'
-import OpenCC from 'opencc-js'
+import OpenCC from 'opencc-js/t2cn'
 import { pinyin } from 'pinyin-pro'
 import { FindSaveFiles, GetBadgeList, UnlockAllBadges, SetBadge } from '../../wailsjs/go/main/App'
 import { language, translate as t } from '../i18n'

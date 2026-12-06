@@ -5,6 +5,8 @@
 /build/bin/*
 !/build/bin/patch_core.dll
 /gbfrPlayerInfoEdit.exe
+/embed_gz/
+/internal/backend/embed_gz/
 
 # Frontend dependencies & build artifacts
 /frontend/node_modules/

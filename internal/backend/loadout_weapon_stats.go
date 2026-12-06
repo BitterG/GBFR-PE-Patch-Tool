@@ -1,7 +1,6 @@
 package backend
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -9,9 +8,6 @@ import (
 	"strings"
 	"sync"
 )
-
-//go:embed data/weapon_stats.json
-var loadoutWeaponStatsJSON []byte
 
 // WeaponStatLine is a four-dimensional weapon stat contribution. The JSON
 // names match the labels used by the final character panel.

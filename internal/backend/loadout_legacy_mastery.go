@@ -1,15 +1,11 @@
 package backend
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
 )
-
-//go:embed data/ap_tree_panel_growth.json
-var legacyMasteryPanelGrowthJSON []byte
 
 const legacyMasteryStunPanelScale = 10.0
 

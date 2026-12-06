@@ -2,7 +2,6 @@ package backend
 
 import (
 	"bytes"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,9 +12,6 @@ const (
 	runtimePatchRuntimeOverrideSchemaVersion = 1
 	runtimePatchRuntimeOverrideGameVersion   = "2.0.2"
 )
-
-//go:embed data/runtime_patch_overrides_2.0.2.json
-var runtimePatchRuntimeOverridesJSON []byte
 
 type runtimePatchRuntimeOverrideManifest struct {
 	SchemaVersion        int                           `json:"schemaVersion"`

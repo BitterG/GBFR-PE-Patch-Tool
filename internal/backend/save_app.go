@@ -1,7 +1,6 @@
 package backend
 
 import (
-	_ "embed"
 	"encoding/csv"
 	"fmt"
 	"os"
@@ -9,9 +8,6 @@ import (
 	"strconv"
 	"strings"
 )
-
-//go:embed data/quest_names_i18n.csv
-var questCSVData []byte
 
 // ── Exported types for Wails binding ──
 

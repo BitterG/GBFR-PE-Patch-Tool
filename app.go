@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -26,14 +25,12 @@ const (
 	steamAppID  = "881020"
 	gameExeName = "granblue_fantasy_relink.exe"
 	gameFolder  = "Granblue Fantasy Relink"
-	appVersion  = "v1.11.0"
+	appVersion  = "v1.12.0"
 	repoOwner   = "BitterG"
 	repoName    = "GBFR-PE-Patch-Tool"
 )
 
 //go:generate cmd /c build_dll.bat
-//go:embed build/bin/patch_core.dll
-var patchCoreDLL []byte
 
 // ── 补丁定义 ──
 

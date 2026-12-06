@@ -1,7 +1,6 @@
 package backend
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -53,9 +52,6 @@ const (
 // ── 技能盘节点表（专精翻译）────────────────────────────────────────────
 // data/skillboard_nodes.json 由游戏表提取：skillboard_layout/effect/action_parts
 // + 简中文本；说明里的 {n} 占位符已按 Value(n+1) 顺序映射填入实际数值。
-
-//go:embed data/skillboard_nodes.json
-var skillboardNodesJSON []byte
 
 type SkillboardNode struct {
 	Hash string `json:"hash"`
@@ -135,9 +131,6 @@ func loadoutMasteryNodeForHash(hash uint32) (LoadoutMasteryNode, bool) {
 
 // ── 技能名表 ──────────────────────────────────────────────────────────
 // data/skill_names.json：ability.Key 经 XXHash32Custom 求 hash + 简中名。
-
-//go:embed data/skill_names.json
-var skillNamesJSON []byte
 
 type LoadoutSkill struct {
 	Hash string `json:"hash"`

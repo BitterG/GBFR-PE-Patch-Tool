@@ -1,16 +1,12 @@
 package backend
 
 import (
-	"embed"
 	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 )
-
-//go:embed data/sigils.json data/traits.json data/secondary-trait-rules.json
-var dataFiles embed.FS
 
 type SigilDef struct {
 	InternalID                   string                        `json:"internalId"`

@@ -16,6 +16,7 @@ import { translate as t } from '../i18n'
 const snapshot = ref({
   ok: false,
   error: '',
+  source: '',
   bridgeUrl: '',
   bridgeReady: false,
   inParty: false,
@@ -48,6 +49,20 @@ let pollTimer = null
 const players = computed(() => snapshot.value.players || [])
 const members = computed(() => snapshot.value.members || [])
 const connected = computed(() => snapshot.value.ok)
+const statusLabel = computed(() => {
+  if (!connected.value) return t('latency.status.disconnected')
+  if (snapshot.value.source === 'builtin') return t('latency.status.connectedBuiltin')
+  if (snapshot.value.source === 'external') return t('latency.status.connectedExternal')
+  return t('latency.status.connected')
+})
+const dataSourceText = computed(() => {
+  if (snapshot.value.source === 'builtin') return t('latency.bridge.sourceBuiltin')
+  if (snapshot.value.source === 'external') {
+    return t('latency.bridge.sourceExternal', { url: snapshot.value.bridgeUrl || '—' })
+  }
+  if (connected.value && snapshot.value.bridgeUrl) return snapshot.value.bridgeUrl
+  return t('latency.bridge.sourceNone')
+})
 const inParty = computed(() => snapshot.value.ok && snapshot.value.inParty)
 const relayText = computed(() => {
   const rtt = snapshot.value.relayRttMs
@@ -281,7 +296,7 @@ onUnmounted(() => {
       </div>
       <div class="headline-actions">
         <span class="bridge-chip" :class="connected ? 'chip-ok' : 'chip-off'">
-          {{ connected ? t('latency.status.connected') : t('latency.status.disconnected') }}
+          {{ statusLabel }}
         </span>
         <button class="ghost-btn" :disabled="loading" @click="refresh">
           {{ loading ? t('latency.refreshing') : t('latency.refresh') }}
@@ -300,7 +315,7 @@ onUnmounted(() => {
       <div class="stat-card">
         <span class="stat-label">{{ t('latency.relay.region') }}</span>
         <strong class="stat-value">{{ snapshot.region || '—' }}</strong>
-        <span class="stat-hint">{{ t('latency.bridge.label') }}: {{ snapshot.bridgeUrl || '—' }}</span>
+        <span class="stat-hint">{{ t('latency.bridge.sourceLabel') }}: {{ dataSourceText }}</span>
       </div>
       <div class="stat-card">
         <span class="stat-label">{{ t('latency.relay.host') }}</span>
@@ -444,6 +459,14 @@ onUnmounted(() => {
               </template>
               ({{ nameSourceLabel(peer.source) }})
             </td>
+          </tr>
+          <tr>
+            <td class="debug-key">{{ t('latency.bridge.sourceLabel') }}</td>
+            <td class="debug-value">{{ dataSourceText }} (source={{ snapshot.source || '—' }})</td>
+          </tr>
+          <tr>
+            <td class="debug-key">{{ t('latency.bridge.label') }}</td>
+            <td class="debug-value">{{ snapshot.bridgeUrl || '—' }}</td>
           </tr>
           <tr>
             <td class="debug-key">id_container</td>

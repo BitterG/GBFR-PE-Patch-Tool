@@ -2,7 +2,6 @@ package backend
 
 import (
 	"bytes"
-	_ "embed"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -49,15 +48,6 @@ type SummonUpdate struct {
 	SubParamLevel  uint32 `json:"subParamLevel"`
 	Rank           uint32 `json:"rank"`
 }
-
-//go:embed data/summons.json
-var summonTypesJSON []byte
-
-//go:embed data/summon_skills.json
-var summonSkillsJSON []byte
-
-//go:embed data/summon_sub_params.json
-var summonSubParamsJSON []byte
 
 type SummonOption struct {
 	Hash      uint32    `json:"hash"`

@@ -478,8 +478,8 @@ func (o *latencyOverlayWindow) setSnapshot(snapshot LatencySnapshot) {
 	case !snapshot.OK:
 		status = "未连接"
 		statusKind = 2
-		subtitle = "请加载 Lobby Browser 插件并加入房间"
-		rows = append(rows, latencyOverlayRow{Slot: -1, Name: "等待游戏内桥…", RTT: -1})
+		subtitle = "请启动游戏并加入联机房间"
+		rows = append(rows, latencyOverlayRow{Slot: -1, Name: "等待连接游戏…", RTT: -1})
 	case !snapshot.InParty:
 		status = "未在房间"
 		statusKind = 1

@@ -1,7 +1,6 @@
 package main
 
 import (
-	_ "embed"
 	"encoding/binary"
 	"encoding/csv"
 	"fmt"
@@ -12,9 +11,6 @@ import (
 	"strings"
 	"time"
 )
-
-//go:embed internal/backend/data/quest_names_i18n.csv
-var questCSVData []byte
 
 // ── Exported types for Wails binding ──
 

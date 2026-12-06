@@ -38,10 +38,11 @@ import (
 //     entityID ↔ 昵称 对应关系拿不到；这部分由 latency_names_windows.go
 //     从游戏进程内存里补齐（游戏自己的组队列表必须知道每个端点的昵称）。
 const (
-	latencyBridgeDefaultURL = "http://127.0.0.1:28810"
-	latencyBridgeTimeout    = 1500 * time.Millisecond
-	latencySnapshotCacheTTL = 700 * time.Millisecond
-	latencyOverlayInterval  = time.Second
+	latencyBridgeDefaultURL     = "http://127.0.0.1:28810"
+	latencyBridgeTimeout        = 1500 * time.Millisecond
+	latencyBridgeFallbackTimout = 350 * time.Millisecond
+	latencySnapshotCacheTTL     = 700 * time.Millisecond
+	latencyOverlayInterval      = time.Second
 
 	latencySteamID64Base = uint64(76561197960265728)
 )
@@ -84,6 +85,7 @@ type LatencyMember struct {
 type LatencySnapshot struct {
 	OK              bool            `json:"ok"`
 	Error           string          `json:"error,omitempty"`
+	Source          string          `json:"source,omitempty"`
 	BridgeURL       string          `json:"bridgeUrl"`
 	BridgeReady     bool            `json:"bridgeReady"`
 	InParty         bool            `json:"inParty"`
@@ -99,23 +101,25 @@ type LatencySnapshot struct {
 	UpdatedAt       string          `json:"updatedAt"`
 }
 
-type latencyBridgeParty struct {
-	OK              bool   `json:"ok"`
-	PartyHooked     bool   `json:"party_hooked"`
-	InNetwork       bool   `json:"in_network"`
+type latencyBridgePeer struct {
+	Local           bool   `json:"local"`
+	EntityID        string `json:"entity_id"`
+	UniqueID        uint32 `json:"unique_id"`
+	RTTMs           int    `json:"rtt_ms"`
 	ConnectionState string `json:"connection_state"`
-	Region          string `json:"region"`
-	RelayRTTMs      int    `json:"relay_rtt_ms"`
-	LocalEntityID   string `json:"local_entity_id"`
-	Peers           []struct {
-		Local           bool   `json:"local"`
-		EntityID        string `json:"entity_id"`
-		UniqueID        uint32 `json:"unique_id"`
-		RTTMs           int    `json:"rtt_ms"`
-		ConnectionState string `json:"connection_state"`
-		IsRelay         bool   `json:"is_relay"`
-		ConnectionType  string `json:"connection_type"`
-	} `json:"peers"`
+	IsRelay         bool   `json:"is_relay"`
+	ConnectionType  string `json:"connection_type"`
+}
+
+type latencyBridgeParty struct {
+	OK              bool                `json:"ok"`
+	PartyHooked     bool                `json:"party_hooked"`
+	InNetwork       bool                `json:"in_network"`
+	ConnectionState string              `json:"connection_state"`
+	Region          string              `json:"region"`
+	RelayRTTMs      int                 `json:"relay_rtt_ms"`
+	LocalEntityID   string              `json:"local_entity_id"`
+	Peers           []latencyBridgePeer `json:"peers"`
 }
 
 type latencyBridgeProp struct {
@@ -174,7 +178,11 @@ func (a *App) latencyBridgeURL() string {
 }
 
 func latencyHTTPGetJSON(url string, out any) error {
-	client := &http.Client{Timeout: latencyBridgeTimeout}
+	return latencyHTTPGetJSONTimeout(url, latencyBridgeTimeout, out)
+}
+
+func latencyHTTPGetJSONTimeout(url string, timeout time.Duration, out any) error {
+	client := &http.Client{Timeout: timeout}
 	resp, err := client.Get(url)
 	if err != nil {
 		return err
@@ -235,36 +243,40 @@ func latencyPropValue(props []latencyBridgeProp, key string) string {
 	return ""
 }
 
-// latencyPlatformLabel 把 lobby_props.leader_platform 的枚举值翻成平台名，
-// 和游戏里一致：1=Steam, 2=PS4, 3=PS5, 4=Xbox。
+// latencyPlatformLabel 把 lobby_props.leader_platform / PlayFabLobbyMember +0x30 的枚举值翻成平台名，
+// 与游戏 v2.1.1（0xaf0030）一致：0=Windows, 1=Steam, 2=PS4, 3=PS5, 5=Switch 2（4 未使用，-1 未知）。
 func latencyPlatformLabel(id int) string {
 	switch id {
+	case 0:
+		return "Windows"
 	case 1:
 		return "Steam"
 	case 2:
 		return "PS4"
 	case 3:
 		return "PS5"
-	case 4:
-		return "Xbox"
+	case 5:
+		return "Switch 2"
 	default:
 		return ""
 	}
 }
 
-// latencyPlatformID 把成员属性里的平台名翻回枚举值（用于交叉校验）。
+// latencyPlatformID 把成员属性里的平台名翻回枚举值（用于交叉校验，未知返回 -1）。
 func latencyPlatformID(label string) int {
 	switch strings.ToLower(strings.TrimSpace(label)) {
+	case "windows":
+		return 0
 	case "steam":
 		return 1
 	case "playstation4", "ps4":
 		return 2
 	case "playstation5", "ps5":
 		return 3
-	case "xbox", "xboxone", "xboxseries":
-		return 4
+	case "switch2", "switch 2", "ns2":
+		return 5
 	default:
-		return 0
+		return -1
 	}
 }
 
@@ -282,7 +294,7 @@ func findLeaderMember(members []latencyMemberName, leaderName, leaderPlatform st
 			!strings.EqualFold(strings.TrimSpace(member.InGame), leaderName) {
 			continue
 		}
-		if wantPlatformID != 0 && latencyPlatformID(member.Platform) != wantPlatformID {
+		if wantPlatformID >= 0 && latencyPlatformID(member.Platform) != wantPlatformID {
 			continue
 		}
 		return index
@@ -721,8 +733,12 @@ func buildLatencySnapshotWithMemory(baseURL string, party latencyBridgeParty, he
 	}
 
 	leaderName := latencyPropValue(health.LobbyProbe.LobbyProps, "leader_name")
-	leaderPlatformID, _ := strconv.Atoi(latencyPropValue(health.LobbyProbe.LobbyProps, "leader_platform"))
-	leaderPlatform := latencyPlatformLabel(leaderPlatformID)
+	leaderPlatform := ""
+	if rawLeaderPlatform := latencyPropValue(health.LobbyProbe.LobbyProps, "leader_platform"); rawLeaderPlatform != "" {
+		if leaderPlatformID, err := strconv.Atoi(rawLeaderPlatform); err == nil {
+			leaderPlatform = latencyPlatformLabel(leaderPlatformID)
+		}
+	}
 	snapshot.HostName = leaderName
 	snapshot.HostPlatform = leaderPlatform
 
@@ -1175,41 +1191,84 @@ func applyLatencyNames(snapshot LatencySnapshot, names map[string]string) Latenc
 	return snapshot
 }
 
+// selectLatencyPartySource 优先使用内置 patch_core.dll 共享内存，不可用时再尝试外部 HTTP 桥兜底。
+func selectLatencyPartySource(
+	fetchBuiltin func() (latencyBridgeParty, bool, string),
+	fetchExternal func() (latencyBridgeParty, latencyBridgeHealth, bool),
+) (party latencyBridgeParty, health latencyBridgeHealth, source string, errMsg string) {
+	if fetchBuiltin != nil {
+		if p, ok, msg := fetchBuiltin(); ok {
+			return p, latencyBridgeHealth{}, "builtin", ""
+		} else {
+			errMsg = msg
+		}
+	}
+	if fetchExternal != nil {
+		if p, h, ok := fetchExternal(); ok {
+			return p, h, "external", ""
+		}
+	}
+	if errMsg == "" {
+		errMsg = "未检测到游戏进程，请先启动游戏"
+	}
+	return latencyBridgeParty{}, latencyBridgeHealth{}, "", errMsg
+}
+
 // LatencySnapshot 拉取一次延迟数据（700ms 内复用缓存，避免前端轮询打爆桥）。
 func (a *App) LatencySnapshot() LatencySnapshot {
 	baseURL := a.latencyBridgeURL()
+	customBridge := strings.TrimSpace(a.config.LatencyBridgeURL) != ""
 
 	a.latencySnapMu.Lock()
 	cached := a.latencySnapCache
 	cachedAt := a.latencySnapAt
 	a.latencySnapMu.Unlock()
 	if !cachedAt.IsZero() && time.Since(cachedAt) < latencySnapshotCacheTTL {
-		cached.BridgeURL = baseURL
+		if cached.Source == "external" {
+			cached.BridgeURL = baseURL
+		}
 		return cached
 	}
 
-	var party latencyBridgeParty
-	if err := latencyHTTPGetJSON(baseURL+"/party", &party); err != nil {
+	extTimeout := latencyBridgeFallbackTimout
+	if customBridge {
+		extTimeout = latencyBridgeTimeout
+	}
+	party, health, source, errMsg := selectLatencyPartySource(
+		builtinLatencyParty.fetch,
+		func() (latencyBridgeParty, latencyBridgeHealth, bool) {
+			var p latencyBridgeParty
+			if err := latencyHTTPGetJSONTimeout(baseURL+"/party", extTimeout, &p); err != nil {
+				return latencyBridgeParty{}, latencyBridgeHealth{}, false
+			}
+			var h latencyBridgeHealth
+			if err := latencyHTTPGetJSONTimeout(baseURL+"/health", extTimeout, &h); err != nil {
+				h = latencyBridgeHealth{}
+			}
+			return p, h, true
+		},
+	)
+	if source == "" {
 		snapshot := LatencySnapshot{
 			BridgeURL:  baseURL,
 			RelayRTTMs: -1,
 			Players:    []LatencyPeer{},
 			Members:    []LatencyMember{},
 			UpdatedAt:  time.Now().Format("15:04:05"),
-			Error:      "未连接到游戏内桥（" + baseURL + "）：请确认已加载 Lobby Browser 插件并在联机房间中",
+			Error:      errMsg,
 		}
 		a.storeLatencySnapshot(snapshot)
 		return snapshot
 	}
 
-	var health latencyBridgeHealth
-	if err := latencyHTTPGetJSON(baseURL+"/health", &health); err != nil {
-		health = latencyBridgeHealth{}
-	}
-
 	mem := readLatencyMemorySnapshot()
 	now := time.Now()
-	snapshot := buildLatencySnapshotWithMemory(baseURL, party, health, a.latencyLocalAccountID(), mem)
+	reportURL := ""
+	if source == "external" {
+		reportURL = baseURL
+	}
+	snapshot := buildLatencySnapshotWithMemory(reportURL, party, health, a.latencyLocalAccountID(), mem)
+	snapshot.Source = source
 	snapshot = latencyIdentities.applyAndRemember(snapshot, now)
 	if hasMissingLatencyPlatformName(snapshot) {
 		snapshot = applyLatencyGameNames(snapshot)

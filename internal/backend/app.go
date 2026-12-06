@@ -2,7 +2,6 @@ package backend
 
 import (
 	"context"
-	_ "embed"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -30,9 +29,6 @@ const (
 	repoOwner   = "Whitelinker574"
 	repoName    = "GBFR-PE-Patch-Tool"
 )
-
-//go:embed resources/patch_core.dll
-var patchCoreDLL []byte
 
 // ── 状态结构 ──
 

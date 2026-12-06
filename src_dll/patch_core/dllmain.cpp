@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include "latency_party.h"
 
 // 0 = refill needed, 1 = waiting for OD to begin, 2 = OD active.
 static LONG g_autoOverdrivePhase = 0;
@@ -2904,13 +2905,26 @@ static DWORD WINAPI DelayedPresentHookThread(LPVOID)
 
 static DWORD WINAPI InitThread(LPVOID)
 {
+    // Always ensure the singleton PlayFab PartyWin.dll latency collector is
+    // running (safe no-op if an earlier patch_core instance already owns it).
+    const bool latencyOk = StartLatencyPartyCollector();
+
+    wchar_t message[256]{};
+    char patchId[64]{};
+    const bool hasPatchId = ReadPatchId(patchId, sizeof(patchId));
+    if (hasPatchId && (PatchIdEquals(patchId, "latency_party") || PatchIdEquals(patchId, "latency")))
+    {
+        swprintf_s(message, L"latency_party collector %s", latencyOk ? L"ready" : L"failed");
+        WritePatchDebugLog(message);
+        OutputDebugStringW(message);
+        return latencyOk ? 0 : 1;
+    }
+
     InitDamageMeter();
     InitPlayerPointers();
     ConfigurePlayerDamage();
 
-    wchar_t message[256]{};
-    char patchId[64]{};
-    if (ReadPatchId(patchId, sizeof(patchId)) && PatchIdEquals(patchId, "auto_chat"))
+    if (hasPatchId && PatchIdEquals(patchId, "auto_chat"))
     {
         LogAutoChatDiag("auto_chat init: starting");
         bool ok = InitAutoChatBridge(message, _countof(message));
@@ -2962,6 +2976,7 @@ BOOL APIENTRY DllMain( HMODULE hModule,
         }
         break;
     case DLL_PROCESS_DETACH:
+        StopLatencyPartyCollector(lpReserved != nullptr);
         break;
     }
     return TRUE;

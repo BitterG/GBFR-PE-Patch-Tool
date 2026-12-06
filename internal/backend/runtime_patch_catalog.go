@@ -2,7 +2,6 @@ package backend
 
 import (
 	"bytes"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,9 +16,6 @@ const (
 	runtimePatchCatalogFeatureCount   = 58
 	runtimePatchDamageCapConflictName = "damage-cap-display"
 )
-
-//go:embed data/runtime_patch_catalog.json
-var runtimePatchCatalogJSON []byte
 
 type RuntimePatchCatalog struct {
 	SchemaVersion        int                   `json:"schemaVersion"`

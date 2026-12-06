@@ -1,13 +1,9 @@
 package backend
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 )
-
-//go:embed data/summon_natural_rules_202.json
-var summonNaturalRulesJSON []byte
 
 // SummonNaturalRule 记录 2.0.2 解包表中每种召唤石的天然词条与等级池。
 type SummonNaturalRule struct {

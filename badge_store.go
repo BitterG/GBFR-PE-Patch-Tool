@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -15,9 +14,6 @@ import (
 
 // 称号解锁：直接改存档 SlotData 的三个 Bool 向量，靠动态解析的 FlatBuffer 偏移定位，
 // 不依赖易失效的 EXE AOB。称号 ID 即向量下标。仅写 5801/5816，绝不动 5814(奖励领取)。
-
-//go:embed data/badges.json
-var badgeNamesRaw []byte
 
 const badgeVectorSize = 1700
 

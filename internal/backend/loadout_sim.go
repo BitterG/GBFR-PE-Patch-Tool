@@ -1,7 +1,6 @@
 package backend
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -20,15 +19,6 @@ import (
 //
 // 该层负责可审计的因子→词条聚合；更上层再将武器、召唤石、专精与角色固定基准分轨汇总。
 // 离线最终值在百分比乘区与中间 float32 量化顺序尚未闭环时必须保留估算标记。
-
-//go:embed data/trait_values.json
-var traitValuesJSON []byte
-
-//go:embed data/trait_values_202.json
-var traitValues202JSON []byte
-
-//go:embed data/summon_main_trait_values_202.json
-var summonMainTraitValues202JSON []byte
 
 type traitPlaceholder struct {
 	Ph     int       `json:"ph"`

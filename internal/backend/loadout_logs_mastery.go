@@ -2,7 +2,6 @@ package backend
 
 import (
 	"crypto/rand"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"math/big"
@@ -12,12 +11,6 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 )
-
-//go:embed data/logs_skillboard_layout.json
-var logsSkillboardLayoutJSON []byte
-
-//go:embed data/logs_skillboard_zh_cn.json
-var logsSkillboardChineseJSON []byte
 
 type logsSkillboardText struct {
 	Key  string `json:"key"`
