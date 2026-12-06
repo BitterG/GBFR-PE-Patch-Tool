@@ -101,13 +101,15 @@ type UpdateInfo struct {
 }
 
 type AppConfig struct {
-	LastSavePath        string             `json:"lastSavePath"`
-	WindowWidth         int                `json:"windowWidth"`
-	WindowHeight        int                `json:"windowHeight"`
-	AutoChatTemplates   []AutoChatTemplate `json:"autoChatTemplates,omitempty"`
-	ActiveAutoChatGroup string             `json:"activeAutoChatGroup,omitempty"`
-	ExternalApiEnabled  bool               `json:"externalApiEnabled,omitempty"`
-	ExternalApiPort     int                `json:"externalApiPort,omitempty"`
+	LastSavePath        string                 `json:"lastSavePath"`
+	WindowWidth         int                    `json:"windowWidth"`
+	WindowHeight        int                    `json:"windowHeight"`
+	AutoChatTemplates   []AutoChatTemplate     `json:"autoChatTemplates,omitempty"`
+	ActiveAutoChatGroup string                 `json:"activeAutoChatGroup,omitempty"`
+	ExternalApiEnabled  bool                   `json:"externalApiEnabled,omitempty"`
+	ExternalApiPort     int                    `json:"externalApiPort,omitempty"`
+	LatencyBridgeURL    string                 `json:"latencyBridgeUrl,omitempty"`
+	LatencyOverlay      latencyOverlaySettings `json:"latencyOverlay,omitempty"`
 }
 
 // ── App ──
@@ -147,6 +149,15 @@ type App struct {
 	damageMeterMapping         windows.Handle
 	damageMeterView            uintptr
 	damageOverlay              *damageOverlayWindow
+	latencyOverlay             *latencyOverlayWindow
+	latencyLoopMu              sync.Mutex
+	latencyLoopStop            chan struct{}
+	latencySnapMu              sync.Mutex
+	latencySnapCache           LatencySnapshot
+	latencySnapAt              time.Time
+	latencyLocalMu             sync.Mutex
+	latencyLocalChecked        bool
+	latencyLocalAccount        string
 	playerDamageMapping        windows.Handle
 	playerDamageView           uintptr
 	autoChatMapping            windows.Handle
@@ -202,6 +213,10 @@ func (a *App) shutdown(ctx context.Context) {
 	a.saveWindowSize(ctx)
 	if a.damageOverlay != nil {
 		a.damageOverlay.stop()
+	}
+	a.stopLatencyOverlayLoop()
+	if a.latencyOverlay != nil {
+		a.latencyOverlay.stop()
 	}
 	stopAutoChatLoop()
 	stopAutoChatHotkeys()

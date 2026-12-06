@@ -20,7 +20,8 @@
       "summon": "召唤石",
       "overlimit": "上限突破",
       "monster": "怪物增强",
-      "autoChat": "自动聊天"
+      "autoChat": "自动聊天",
+      "latency": "延迟显示"
     },
     "path": {
       "scanning": "正在扫描 Steam 安装路径...",

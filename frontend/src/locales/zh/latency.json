@@ -1,0 +1,72 @@
+{
+  "latency": {
+    "title": "延迟显示",
+    "subtitle": "实时显示中继延迟与队员延迟（数据来自游戏内 Lobby Browser 插件）",
+    "refresh": "刷新",
+    "refreshing": "刷新中…",
+    "autoRefresh": "自动刷新（1 秒）",
+    "updatedAt": "更新于 {time}",
+    "unitMs": "{value} ms",
+    "status": {
+      "connected": "已连接游戏内桥",
+      "disconnected": "未连接游戏内桥",
+      "inParty": "已在联机房间",
+      "connecting": "连接中",
+      "notInParty": "未在联机房间"
+    },
+    "bridge": {
+      "label": "桥接地址",
+      "hint": "需要游戏内加载 Lobby Browser 插件（xinput9_1_0.dll），并处于联机房间中"
+    },
+    "relay": {
+      "title": "中继延迟",
+      "unknown": "—",
+      "region": "地区",
+      "state": "连接状态",
+      "host": "房主"
+    },
+    "table": {
+      "slot": "槽位",
+      "name": "玩家",
+      "rtt": "延迟",
+      "route": "线路",
+      "state": "状态",
+      "empty": "暂无队员数据",
+      "nameFallback": "有 {count} 位玩家只能确定槽位：PlayFab 大厅属性里没有「成员 → 实体ID」的对应关系，无法把平台昵称绑到具体玩家上（房主和你自己已按确定性来源标出）",
+      "unknownName": "未识别",
+      "nameWithPlatform": "{inGame}（{platform}）",
+      "inGameName": "游戏内昵称",
+      "platformName": "平台昵称",
+      "nameDebug": "名称解析诊断（插件读到的成员属性）",
+      "nameDebugEmpty": "暂无成员属性（未进房或插件未读到）",
+      "self": "你",
+      "host": "房主",
+      "roster": "房间成员名册（大厅属性）",
+      "rosterHint": "名册来自 member_platform_*，顺序不是槽位顺序；能确定槽位时会标出“槽位 N”",
+      "source": "名称来源",
+      "sourceSelf": "自己的 Steam 账号",
+      "sourceLeader": "房主（leader_name）",
+      "sourceEntity": "实体ID匹配",
+      "sourceExcluded": "排除法",
+      "sourceSlot": "仅槽位",
+      "sourceGame": "游戏内存里的成员昵称",
+      "sourceLeaderGame": "房主 + 游戏内存昵称",
+      "sourceMemory": "游戏内存直读",
+      "sourceCache": "会话身份缓存"
+    },
+    "route": {
+      "relay": "中继",
+      "direct": "直连"
+    },
+    "overlay": {
+      "title": "悬浮窗",
+      "enable": "显示悬浮窗",
+      "disable": "关闭悬浮窗",
+      "scale": "字号缩放",
+      "opacity": "背景不透明度",
+      "hint": "悬浮窗可按住拖动位置，右下角拖动可调整大小；位置与缩放会保存",
+      "textOpacity": "文字不透明度",
+      "reset": "复位到屏幕右上角"
+    }
+  }
+}

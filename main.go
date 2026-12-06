@@ -17,6 +17,18 @@ var assets embed.FS
 
 func main() {
 	if len(os.Args) > 1 {
+		if os.Args[1] == "--latency-overlay-selftest" {
+			runLatencyOverlaySelfTest()
+			return
+		}
+		if os.Args[1] == "--latency-overlay-live" {
+			runLatencyOverlayLive()
+			return
+		}
+		if os.Args[1] == "--latency-names-probe" {
+			runLatencyNamesProbe()
+			return
+		}
 		if err := runWrightstoneCLI(os.Args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

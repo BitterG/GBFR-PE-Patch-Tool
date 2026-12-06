@@ -1,0 +1,72 @@
+{
+  "latency": {
+    "title": "Latency",
+    "subtitle": "Live relay and party latency (data from the in-game Lobby Browser plugin)",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "autoRefresh": "Auto refresh (1s)",
+    "updatedAt": "Updated at {time}",
+    "unitMs": "{value} ms",
+    "status": {
+      "connected": "Bridge connected",
+      "disconnected": "Bridge offline",
+      "inParty": "In a party",
+      "connecting": "Connecting",
+      "notInParty": "Not in a party"
+    },
+    "bridge": {
+      "label": "Bridge URL",
+      "hint": "Requires the in-game Lobby Browser plugin (xinput9_1_0.dll) while you are in an online room"
+    },
+    "relay": {
+      "title": "Relay latency",
+      "unknown": "—",
+      "region": "Region",
+      "state": "State",
+      "host": "Host"
+    },
+    "table": {
+      "slot": "Slot",
+      "name": "Player",
+      "rtt": "Latency",
+      "route": "Route",
+      "state": "State",
+      "empty": "No party members yet",
+      "nameFallback": "{count} player(s) are only known by slot: PlayFab lobby properties contain no member → entity-id mapping, so platform nicknames cannot be bound to a specific player (host and yourself are resolved from deterministic sources)",
+      "unknownName": "Unknown",
+      "nameWithPlatform": "{inGame} ({platform})",
+      "inGameName": "In-game name",
+      "platformName": "Platform name",
+      "nameDebug": "Name resolution diagnostics (member properties the plugin saw)",
+      "nameDebugEmpty": "No member properties yet",
+      "self": "You",
+      "host": "Host",
+      "roster": "Lobby roster (lobby properties)",
+      "rosterHint": "The roster comes from member_platform_*; its order is not the slot order. A slot is shown only when it can be proven",
+      "source": "Name source",
+      "sourceSelf": "Your Steam account",
+      "sourceLeader": "Host (leader_name)",
+      "sourceEntity": "Entity id match",
+      "sourceExcluded": "By elimination",
+      "sourceSlot": "Slot only",
+      "sourceGame": "Nickname from game memory",
+      "sourceLeaderGame": "Host + nickname from game memory",
+      "sourceMemory": "Direct game memory",
+      "sourceCache": "Session identity cache"
+    },
+    "route": {
+      "relay": "Relay",
+      "direct": "Direct"
+    },
+    "overlay": {
+      "title": "Overlay",
+      "enable": "Show overlay",
+      "disable": "Hide overlay",
+      "scale": "Font scale",
+      "opacity": "Background opacity",
+      "hint": "Drag anywhere to move the overlay; drag the bottom-right corner to resize. Position and scale are saved",
+      "textOpacity": "Text opacity",
+      "reset": "Reset to top-right corner"
+    }
+  }
+}

@@ -20,7 +20,8 @@
       "summon": "Summons",
       "overlimit": "Over Mastery",
       "monster": "Monster Enhancement",
-      "autoChat": "Auto Chat"
+      "autoChat": "Auto Chat",
+      "latency": "Latency"
     },
     "path": {
       "scanning": "Scanning Steam installation paths...",

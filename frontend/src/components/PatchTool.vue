@@ -15,6 +15,7 @@ import MiscTools from './MiscTools.vue'
 import MonsterEnhance from './MonsterEnhance.vue'
 import OverLimit from './OverLimit.vue'
 import AutoChat from './AutoChat.vue'
+import Latency from './Latency.vue'
 import SummonEditor from './SummonEditor.vue'
 import LanguageSettings from './LanguageSettings.vue'
 import { hasStoredLanguage, language, translate as t } from '../i18n'
@@ -43,7 +44,7 @@ const tabGroups = [
   { id: 'data', labelKey: 'tabGroups.data', tabs: ['chara', 'save', 'badge'] },
 ]
 // 常驻（不折叠）tab，直接显示在分组旁。
-const pinnedTabs = ['monster', 'autoChat', 'misc']
+const pinnedTabs = ['monster', 'autoChat', 'latency', 'misc']
 const activeGroup = ref(tabGroups[0].id)
 
 // 当前分组内子 tab 是否含激活 tab（激活后同步所属分组）。
@@ -351,6 +352,10 @@ function showStatus(msg, type) {
 
     <main v-else-if="activeTab === 'language'" class="container" style="--wails-draggable:no-drag">
       <LanguageSettings />
+    </main>
+
+    <main v-else-if="activeTab === 'latency'" class="container container-wide" style="--wails-draggable:no-drag">
+      <Latency />
     </main>
 
     <main v-show="activeTab === 'misc'" class="container" style="--wails-draggable:no-drag">
