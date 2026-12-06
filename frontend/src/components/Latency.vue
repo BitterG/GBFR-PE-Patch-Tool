@@ -346,7 +346,10 @@ onUnmounted(() => {
             </td>
             <td class="col-rtt"><span :class="rttClass(player.rttMs)">{{ rttText(player.rttMs) }}</span></td>
             <td class="col-route">
-              <span v-if="player.state === 'connecting' && player.rttMs < 0" class="route-pending">—</span>
+              <span v-if="player.local" class="route-chip route-local">
+                {{ t('latency.route.local') }}
+              </span>
+              <span v-else-if="player.state === 'connecting' && player.rttMs < 0" class="route-pending">—</span>
               <span v-else class="route-chip" :class="player.relay ? 'route-relay' : 'route-direct'">
                 {{ player.relay ? t('latency.route.relay') : t('latency.route.direct') }}
               </span>
@@ -594,6 +597,7 @@ onUnmounted(() => {
 .mono { font-family: 'Courier New', monospace; font-size: 0.7rem; }
 .mono.dim { color: rgba(255, 255, 255, 0.35); }
 .route-chip { font-size: 0.62rem; padding: 2px 8px; border-radius: 999px; }
+.route-local { color: #67e8f9; background: rgba(103, 232, 249, 0.12); }
 .route-relay { color: #fbbf24; background: rgba(251, 191, 36, 0.12); }
 .route-direct { color: #4ade80; background: rgba(34, 197, 94, 0.12); }
 .route-pending { color: rgba(255, 255, 255, 0.3); }

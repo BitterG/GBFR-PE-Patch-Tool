@@ -680,9 +680,11 @@ func measureLatencyColumnsWithFonts(dc, rowFont, smallFont uintptr, rows []laten
 		rttW = int(float64(fontSize) * 3.6)
 	}
 	metrics.rttWidth = rttW
-	routeW := latencyMeasureText(dc, smallFont, "中继")
-	if connW := latencyMeasureText(dc, smallFont, "连接中"); connW > routeW {
-		routeW = connW
+	routeW := 0
+	for _, sample := range []string{"中继", "直连", "本机", "连接中"} {
+		if w := latencyMeasureText(dc, smallFont, sample); w > routeW {
+			routeW = w
+		}
 	}
 	if routeW < int(float64(fontSize)*2.4) {
 		routeW = int(float64(fontSize) * 2.4)
@@ -1713,7 +1715,10 @@ func buildLatencyTextDraws(layout latencyOverlayLayout, title, subtitle, status 
 		case row.Slot < 0 && !row.Local && !row.Leader:
 			routeText = "—"
 			routeColor = latencyColMuted
-		case row.State == "connecting" && row.RTT < 0 && !row.Local:
+		case row.Local:
+			routeText = "本机"
+			routeColor = latencyColSelfTag
+		case row.State == "connecting" && row.RTT < 0:
 			routeText = "连接中"
 			routeColor = latencyColWarn
 		case row.Relay:

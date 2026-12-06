@@ -55,6 +55,7 @@
       "sourceCache": "Session identity cache"
     },
     "route": {
+      "local": "Local",
       "relay": "Relay",
       "direct": "Direct"
     },

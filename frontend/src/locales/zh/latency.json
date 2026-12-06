@@ -55,6 +55,7 @@
       "sourceCache": "会话身份缓存"
     },
     "route": {
+      "local": "本机",
       "relay": "中继",
       "direct": "直连"
     },

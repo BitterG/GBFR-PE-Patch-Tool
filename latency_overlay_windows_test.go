@@ -191,18 +191,27 @@ func TestLatencyOverlayBuildTextDrawsConnectingAndPlaceholder(t *testing.T) {
 	rows := []latencyOverlayRow{
 		{Slot: 0, Name: "Nex", Known: true, Tag: "房主", RTT: 45, Relay: false, State: "connected", Leader: true},
 		{Slot: 1, Name: "Djeeta", Known: true, RTT: -1, Relay: false, State: "connecting"},
+		{Slot: 2, Name: "Katalina", Known: true, RTT: 140, Relay: true, State: "connected"},
+		{Slot: 3, Name: "苦瓜", Known: true, Tag: "我", RTT: -1, Relay: true, State: "connected", Local: true},
 		{Slot: -1, Name: "等待进入房间…", Known: false, RTT: -1},
 	}
 	metrics := defaultLatencyColumnMetrics(100)
 	layout := computeLatencyOverlayLayout(360, len(rows), 100, metrics)
 	draws := buildLatencyTextDraws(layout, "GBFR 网络监控", "Asia · 45ms", "已连接", 0, rows, 1, 2, 3)
 
-	var foundDirect, foundConnecting, foundPlaceholderDash bool
+	var foundDirect, foundRelay, foundLocal, foundConnecting, foundPlaceholderDash bool
 	for _, d := range draws {
 		if int(d.rc.left) == layout.routeX0 && int(d.rc.right) == layout.routeX1 {
 			switch d.text {
 			case "直连":
 				foundDirect = true
+			case "中继":
+				foundRelay = true
+			case "本机":
+				if d.r != latencyColSelfTag.r || d.g != latencyColSelfTag.g || d.b != latencyColSelfTag.b {
+					t.Fatalf("local route should use self-tag color, got (%v,%v,%v)", d.r, d.g, d.b)
+				}
+				foundLocal = true
 			case "连接中":
 				foundConnecting = true
 			case "—":
@@ -210,8 +219,8 @@ func TestLatencyOverlayBuildTextDrawsConnectingAndPlaceholder(t *testing.T) {
 			}
 		}
 	}
-	if !foundDirect || !foundConnecting || !foundPlaceholderDash {
-		t.Fatalf("unexpected route labels: direct=%v connecting=%v placeholderDash=%v",
-			foundDirect, foundConnecting, foundPlaceholderDash)
+	if !foundDirect || !foundRelay || !foundLocal || !foundConnecting || !foundPlaceholderDash {
+		t.Fatalf("unexpected route labels: direct=%v relay=%v local=%v connecting=%v placeholderDash=%v",
+			foundDirect, foundRelay, foundLocal, foundConnecting, foundPlaceholderDash)
 	}
 }
