@@ -13,8 +13,6 @@ func TestBackendEmbeddedPayloadsMatchDiskByteForByte(t *testing.T) {
 		got  []byte
 		path string
 	}{
-		{"patchCoreDLL", patchCoreDLL, "resources/patch_core.dll"},
-		{"badgeCatalogJSON", badgeCatalogJSON, "data/badges.json"},
 		{"legacyMasteryPanelGrowthJSON", legacyMasteryPanelGrowthJSON, "data/ap_tree_panel_growth.json"},
 		{"logsSkillboardLayoutJSON", logsSkillboardLayoutJSON, "data/logs_skillboard_layout.json"},
 		{"logsSkillboardChineseJSON", logsSkillboardChineseJSON, "data/logs_skillboard_zh_cn.json"},
@@ -26,9 +24,6 @@ func TestBackendEmbeddedPayloadsMatchDiskByteForByte(t *testing.T) {
 		{"skillNamesJSON", skillNamesJSON, "data/skill_names.json"},
 		{"progressionItemsJSON", progressionItemsJSON, "data/items.json"},
 		{"progressionWeaponsJSON", progressionWeaponsJSON, "data/weapons.json"},
-		{"runtimePatchCatalogJSON", runtimePatchCatalogJSON, "data/runtime_patch_catalog.json"},
-		{"runtimePatchRuntimeOverridesJSON", runtimePatchRuntimeOverridesJSON, "data/runtime_patch_overrides_2.0.2.json"},
-		{"questCSVData", questCSVData, "data/quest_names_i18n.csv"},
 		{"summonTypesJSON", summonTypesJSON, "data/summons.json"},
 		{"summonSkillsJSON", summonSkillsJSON, "data/summon_skills.json"},
 		{"summonSubParamsJSON", summonSubParamsJSON, "data/summon_sub_params.json"},

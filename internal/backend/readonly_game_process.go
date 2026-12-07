@@ -21,7 +21,6 @@ type readOnlyProcessHandle interface {
 	runtimeCharacterPanelMemory
 	ModuleBase() (uintptr, error)
 	CreationTime() (uint64, error)
-	IsMappedAddress(uint64) (bool, error)
 	Alive() bool
 	Close() error
 }
@@ -131,13 +130,6 @@ func (process *readOnlyGameProcess) Validate() error {
 	return nil
 }
 
-func (process *readOnlyGameProcess) IsMappedAddress(value uint64) (bool, error) {
-	if process == nil || process.handle == nil {
-		return false, fmt.Errorf("read-only game process is closed")
-	}
-	return process.handle.IsMappedAddress(value)
-}
-
 func (process *readOnlyGameProcess) Close() error {
 	if process == nil || process.handle == nil {
 		return nil
@@ -178,26 +170,6 @@ func (handle *windowsReadOnlyProcessHandle) ModuleBase() (uintptr, error) {
 
 func (handle *windowsReadOnlyProcessHandle) CreationTime() (uint64, error) {
 	return processCreationTime(handle.handle)
-}
-
-func (handle *windowsReadOnlyProcessHandle) IsMappedAddress(value uint64) (bool, error) {
-	if handle == nil || handle.handle == 0 {
-		return false, fmt.Errorf("read-only game process handle is closed")
-	}
-	if value < 0x10000 || value > 0x00007FFFFFFFFFFF || value > uint64(^uintptr(0)) {
-		return false, nil
-	}
-	address := uintptr(value)
-	var mbi memoryBasicInformation
-	ret, _, _ := procVirtualQueryEx.Call(uintptr(handle.handle), address, uintptr(unsafe.Pointer(&mbi)), unsafe.Sizeof(mbi))
-	if ret == 0 {
-		return false, fmt.Errorf("VirtualQueryEx failed while redacting formula evidence")
-	}
-	if mbi.State != 0x1000 || mbi.RegionSize == 0 {
-		return false, nil
-	}
-	end := mbi.BaseAddress + mbi.RegionSize
-	return end > mbi.BaseAddress && address >= mbi.BaseAddress && address < end, nil
 }
 
 func (handle *windowsReadOnlyProcessHandle) Alive() bool { return processHandleAlive(handle.handle) }

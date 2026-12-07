@@ -7,8 +7,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const (
@@ -442,16 +440,6 @@ func buildProgressionCatalog() (*ProgressionCatalog, map[uint32]ProgressionItemD
 
 func (a *App) ProgressionGetCatalog() (*ProgressionCatalog, error) {
 	return loadProgressionCatalog()
-}
-
-func (a *App) SelectProgressionSave() (string, error) {
-	if a.ctx == nil {
-		return "", fmt.Errorf("Wails 上下文未初始化")
-	}
-	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title:   "选择 GBFR 存档",
-		Filters: []runtime.FileFilter{{DisplayName: "GBFR 存档 (*.dat)", Pattern: "*.dat"}},
-	})
 }
 
 func (a *App) ProgressionLoad(path string) (*ProgressionInventory, error) {

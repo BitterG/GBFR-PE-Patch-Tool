@@ -9,16 +9,6 @@ import (
 	"gbfrPlayerInfoEdit/internal/embedgz"
 )
 
-//go:embed embed_gz/resources/patch_core.dll.gz
-var patchCoreDLLGZ []byte
-
-var patchCoreDLL = embedgz.MustGunzip(patchCoreDLLGZ)
-
-//go:embed embed_gz/data/badges.json.gz
-var badgeCatalogJSONGZ []byte
-
-var badgeCatalogJSON = embedgz.MustGunzip(badgeCatalogJSONGZ)
-
 //go:embed embed_gz/data/ap_tree_panel_growth.json.gz
 var legacyMasteryPanelGrowthJSONGZ []byte
 
@@ -73,21 +63,6 @@ var progressionItemsJSON = embedgz.MustGunzip(progressionItemsJSONGZ)
 var progressionWeaponsJSONGZ []byte
 
 var progressionWeaponsJSON = embedgz.MustGunzip(progressionWeaponsJSONGZ)
-
-//go:embed embed_gz/data/runtime_patch_catalog.json.gz
-var runtimePatchCatalogJSONGZ []byte
-
-var runtimePatchCatalogJSON = embedgz.MustGunzip(runtimePatchCatalogJSONGZ)
-
-//go:embed embed_gz/data/runtime_patch_overrides_2.0.2.json.gz
-var runtimePatchRuntimeOverridesJSONGZ []byte
-
-var runtimePatchRuntimeOverridesJSON = embedgz.MustGunzip(runtimePatchRuntimeOverridesJSONGZ)
-
-//go:embed embed_gz/data/quest_names_i18n.csv.gz
-var questCSVDataGZ []byte
-
-var questCSVData = embedgz.MustGunzip(questCSVDataGZ)
 
 //go:embed embed_gz/data/sigils.json.gz embed_gz/data/traits.json.gz embed_gz/data/secondary-trait-rules.json.gz
 var rawDataFilesGZFS embed.FS

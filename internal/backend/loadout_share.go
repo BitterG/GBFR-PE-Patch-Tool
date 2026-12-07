@@ -3,12 +3,8 @@ package backend
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const (
@@ -936,15 +932,6 @@ func configureLogsImportApplyPayload(share *LoadoutShare, payload *LoadoutImport
 	}
 }
 
-func safeLoadoutFilename(name string) string {
-	name = strings.TrimSpace(name)
-	name = strings.NewReplacer("\\", "_", "/", "_", ":", "_", "*", "_", "?", "_", "\"", "_", "<", "_", ">", "_", "|", "_").Replace(name)
-	if name == "" {
-		return "GBFR配装"
-	}
-	return name
-}
-
 func marshalLoadoutShare(share *LoadoutShare) ([]byte, error) {
 	if share == nil {
 		return json.Marshal(share)
@@ -974,61 +961,4 @@ func unmarshalLoadoutShare(payload []byte) (*LoadoutShare, error) {
 		return nil, err
 	}
 	return &share, nil
-}
-
-// LoadoutExport 只导出当前角色的一个预设槽，绝不包含批量或整份存档数据。
-func (a *App) LoadoutExport(savePath string, unitID uint32) (string, error) {
-	if a.ctx == nil {
-		return "", fmt.Errorf("Wails 上下文未初始化")
-	}
-	share, err := buildLoadoutShare(savePath, unitID)
-	if err != nil {
-		return "", err
-	}
-	outputPath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title: "导出当前单套配装", DefaultDirectory: filepath.Dir(savePath),
-		DefaultFilename: safeLoadoutFilename(share.CharaName+"_"+share.Name) + ".gbfr-loadout.json",
-		Filters:         []runtime.FileFilter{{DisplayName: "GBFR 单套配装 (*.gbfr-loadout.json)", Pattern: "*.gbfr-loadout.json"}},
-	})
-	if err != nil || outputPath == "" {
-		return outputPath, err
-	}
-	payload, err := marshalLoadoutShare(share)
-	if err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(outputPath, payload, 0600); err != nil {
-		return "", err
-	}
-	return outputPath, nil
-}
-
-// LoadoutImport 读取一份单套配装；因子转为独立构造草稿，其他资源映射到当前存档。
-// 本方法只返回草稿，不自动写档。
-func (a *App) LoadoutImport(savePath, expectCharaHash string) (*LoadoutImportDraft, error) {
-	if a.ctx == nil {
-		return nil, fmt.Errorf("Wails 上下文未初始化")
-	}
-	inputPath, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "导入单套配装", Filters: []runtime.FileFilter{{DisplayName: "GBFR 单套配装 (*.gbfr-loadout.json)", Pattern: "*.gbfr-loadout.json"}},
-	})
-	if err != nil || inputPath == "" {
-		return nil, err
-	}
-	info, err := os.Stat(inputPath)
-	if err != nil {
-		return nil, err
-	}
-	if info.Size() > loadoutShareMaxSize {
-		return nil, fmt.Errorf("配装文件超过 1 MiB，拒绝读取")
-	}
-	payload, err := os.ReadFile(inputPath)
-	if err != nil {
-		return nil, err
-	}
-	share, err := unmarshalLoadoutShare(payload)
-	if err != nil {
-		return nil, fmt.Errorf("配装 JSON 无效: %w", err)
-	}
-	return resolveLoadoutShare(savePath, expectCharaHash, share)
 }

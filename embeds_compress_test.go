@@ -16,7 +16,7 @@ func TestEmbeddedPayloadsMatchDiskByteForByte(t *testing.T) {
 	}{
 		{"patchCoreDLL", patchCoreDLL, "build/bin/patch_core.dll"},
 		{"badgeNamesRaw", badgeNamesRaw, "data/badges.json"},
-		{"questCSVData", questCSVData, "internal/backend/data/quest_names_i18n.csv"},
+		{"questCSVData", questCSVData, "data/quest_names_i18n.csv"},
 		{"summonTypesJSON", summonTypesJSON, "data/summons.json"},
 		{"summonSkillsJSON", summonSkillsJSON, "data/summon_skills.json"},
 		{"summonSubParamsJSON", summonSubParamsJSON, "data/summon_sub_params.json"},

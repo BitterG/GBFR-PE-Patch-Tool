@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -21,9 +20,11 @@ const (
 	saveSnapshotRetention = 10
 )
 
-var errSaveRestoreGameRunning = errors.New("恢复存档前请先完全退出游戏")
-
 var saveSnapshotMu sync.Mutex
+
+// offlineSaveMutationMu covers the full read/validate/modify/write/readback
+// lifecycle for offline save edits.
+var offlineSaveMutationMu sync.Mutex
 
 // SaveBackupSlot describes one real GBFR save contained in a group snapshot.
 // Only SaveData1.dat through SaveData3.dat are accepted.
@@ -43,16 +44,6 @@ type SaveSnapshot struct {
 	SaveDir     string           `json:"saveDir"`
 	TotalSize   int64            `json:"totalSize"`
 	Slots       []SaveBackupSlot `json:"slots"`
-}
-
-type SaveRestoreResult struct {
-	Snapshot         SaveSnapshot `json:"snapshot"`
-	SafetySnapshotID string       `json:"safetySnapshotId"`
-	Restored         int          `json:"restored"`
-}
-
-func defaultSaveGamesDir() string {
-	return filepath.Join(os.Getenv("LOCALAPPDATA"), "GBFR", "Saved", "SaveGames")
 }
 
 func saveSnapshotRoot() (string, error) {
@@ -282,167 +273,6 @@ func loadSaveSnapshot(id string) (SaveSnapshot, string, error) {
 	return snapshot, dir, nil
 }
 
-func verifySnapshotFiles(snapshot SaveSnapshot, snapshotDir string) error {
-	seen := map[int]bool{}
-	for _, slot := range snapshot.Slots {
-		expectedName := fmt.Sprintf("SaveData%d.dat", slot.Slot)
-		if slot.Slot < 1 || slot.Slot > 3 || !strings.EqualFold(slot.FileName, expectedName) || seen[slot.Slot] {
-			return fmt.Errorf("备份槽位索引无效")
-		}
-		seen[slot.Slot] = true
-		path := filepath.Join(snapshotDir, slot.FileName)
-		info, checksum, err := hashFile(path)
-		if err != nil {
-			return fmt.Errorf("校验%s失败: %w", slot.FileName, err)
-		}
-		if info != slot.Size || !strings.EqualFold(checksum, slot.SHA256) {
-			return fmt.Errorf("%s校验不一致，已拒绝恢复", slot.FileName)
-		}
-	}
-	return nil
-}
-
-func hashFile(path string) (int64, string, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return 0, "", err
-	}
-	defer file.Close()
-	hash := sha256.New()
-	size, err := io.Copy(hash, file)
-	if err != nil {
-		return 0, "", err
-	}
-	return size, strings.ToUpper(hex.EncodeToString(hash.Sum(nil))), nil
-}
-
-func restoreSnapshotFilesLocked(snapshot SaveSnapshot, snapshotDir string, beforeReplace ...func() error) error {
-	if err := os.MkdirAll(snapshot.SaveDir, 0o755); err != nil {
-		return fmt.Errorf("创建存档目录失败: %w", err)
-	}
-	type stagedFile struct {
-		tmp  string
-		dest string
-	}
-	staged := make([]stagedFile, 0, len(snapshot.Slots))
-	defer func() {
-		for _, file := range staged {
-			_ = os.Remove(file.tmp)
-		}
-	}()
-	for _, slot := range snapshot.Slots {
-		source := filepath.Join(snapshotDir, slot.FileName)
-		tmp, err := os.CreateTemp(snapshot.SaveDir, ".restore-*.tmp")
-		if err != nil {
-			return err
-		}
-		input, err := os.Open(source)
-		if err != nil {
-			_ = tmp.Close()
-			_ = os.Remove(tmp.Name())
-			return err
-		}
-		_, copyErr := io.Copy(tmp, input)
-		closeInputErr := input.Close()
-		syncErr := tmp.Sync()
-		closeErr := tmp.Close()
-		if copyErr != nil || closeInputErr != nil || syncErr != nil || closeErr != nil {
-			_ = os.Remove(tmp.Name())
-			return fmt.Errorf("暂存%s失败", slot.FileName)
-		}
-		staged = append(staged, stagedFile{tmp: tmp.Name(), dest: filepath.Join(snapshot.SaveDir, slot.FileName)})
-	}
-	for _, check := range beforeReplace {
-		if check != nil {
-			if err := check(); err != nil {
-				return err
-			}
-		}
-	}
-	for _, file := range staged {
-		if err := replaceFileAtomic(file.tmp, file.dest); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// CreateSaveSnapshot manually snapshots all currently existing SaveData1-3 files.
-func (a *App) CreateSaveSnapshot(reason string) (SaveSnapshot, error) {
-	saveSnapshotMu.Lock()
-	defer saveSnapshotMu.Unlock()
-	return createSaveSnapshotLocked(defaultSaveGamesDir(), reason, false)
-}
-
-// ListSaveSnapshots returns the recovery timeline, newest first.
-func (a *App) ListSaveSnapshots() ([]SaveSnapshot, error) {
-	saveSnapshotMu.Lock()
-	defer saveSnapshotMu.Unlock()
-	root, err := saveSnapshotRoot()
-	if err != nil {
-		return nil, err
-	}
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return []SaveSnapshot{}, nil
-		}
-		return nil, err
-	}
-	snapshots := make([]SaveSnapshot, 0, len(entries))
-	for _, entry := range entries {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
-			continue
-		}
-		snapshot, _, err := loadSaveSnapshot(entry.Name())
-		if err == nil {
-			snapshots = append(snapshots, snapshot)
-		}
-	}
-	sort.Slice(snapshots, func(i, j int) bool { return snapshots[i].CreatedAt > snapshots[j].CreatedAt })
-	return snapshots, nil
-}
-
-// RestoreSaveSnapshot verifies a snapshot, saves the current slots as a new
-// safety point, then restores every slot contained in the selected snapshot.
-var saveRestoreFindProcessByName = findProcessByName
-
-func (a *App) RestoreSaveSnapshot(id string) (SaveRestoreResult, error) {
-	if _, err := saveRestoreFindProcessByName(charaProcessName); err == nil {
-		return SaveRestoreResult{}, errSaveRestoreGameRunning
-	}
-	offlineSaveMutationMu.Lock()
-	defer offlineSaveMutationMu.Unlock()
-	saveSnapshotMu.Lock()
-	defer saveSnapshotMu.Unlock()
-	snapshot, snapshotDir, err := loadSaveSnapshot(id)
-	if err != nil {
-		return SaveRestoreResult{}, err
-	}
-	if err := verifySnapshotFiles(snapshot, snapshotDir); err != nil {
-		return SaveRestoreResult{}, err
-	}
-	safety, err := createSaveSnapshotLocked(snapshot.SaveDir, "恢复前自动备份", true)
-	if err != nil {
-		return SaveRestoreResult{}, fmt.Errorf("恢复前安全备份失败: %w", err)
-	}
-	recheckGame := func() error {
-		if _, findErr := saveRestoreFindProcessByName(charaProcessName); findErr == nil {
-			return errSaveRestoreGameRunning
-		}
-		return nil
-	}
-	if err := restoreSnapshotFilesLocked(snapshot, snapshotDir, recheckGame); err != nil {
-		if safety.ID != "" && !errors.Is(err, errSaveRestoreGameRunning) {
-			if rollback, rollbackDir, loadErr := loadSaveSnapshot(safety.ID); loadErr == nil {
-				_ = restoreSnapshotFilesLocked(rollback, rollbackDir)
-			}
-		}
-		return SaveRestoreResult{}, fmt.Errorf("恢复存档失败，已尝试回滚: %w", err)
-	}
-	return SaveRestoreResult{Snapshot: snapshot, SafetySnapshotID: safety.ID, Restored: len(snapshot.Slots)}, nil
-}
-
 // autoSnapshotBeforeSaveWrite is the non-bypassable gate used by SaveData.Write.
 func autoSnapshotBeforeSaveWrite(path string) (SaveSnapshot, error) {
 	if _, ok := managedSaveSlot(path); !ok {
@@ -451,13 +281,4 @@ func autoSnapshotBeforeSaveWrite(path string) (SaveSnapshot, error) {
 	saveSnapshotMu.Lock()
 	defer saveSnapshotMu.Unlock()
 	return createSaveSnapshotLocked(filepath.Dir(path), "写入前自动备份 · "+filepath.Base(path), true)
-}
-
-// snapshotBeforeLiveSaveChange protects the last durable on-disk saves before
-// a live-memory action that the game may persist later.
-func snapshotBeforeLiveSaveChange(reason string) error {
-	saveSnapshotMu.Lock()
-	defer saveSnapshotMu.Unlock()
-	_, err := createSaveSnapshotLocked(defaultSaveGamesDir(), reason, false)
-	return err
 }

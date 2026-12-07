@@ -1,3 +1,3 @@
-// Package backend implements the GBFR desktop application's save, runtime,
-// monitoring, catalog and evidence services.
+// Package backend implements the isolated offline loadout editor, save-file
+// loadout persistence, and GBFR Logs name/mastery resolution services.
 package backend

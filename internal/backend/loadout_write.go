@@ -130,33 +130,6 @@ type LoadoutEditContext struct {
 
 var loadoutFindProcessByName = findProcessByName
 
-// LoadoutConstructSigil creates one catalog-validated sigil in the save that is
-// currently open in the loadout editor. A fresh generator is used deliberately:
-// the editor must never consume or mutate the queue owned by the standalone
-// sigil generator screen. SaveData.Write performs an atomic in-place write,
-// creates a timestamped backup, fixes checksums and is verified by ApplyQueue.
-func (a *App) LoadoutConstructSigil(path string, item QueueItem) (*ApplyResult, error) {
-	if path == "" {
-		return nil, fmt.Errorf("存档路径不能为空")
-	}
-	if _, err := loadoutFindProcessByName(charaProcessName); err == nil {
-		return nil, fmt.Errorf("写入存档前请先完全退出游戏，避免游戏把旧数据写回")
-	}
-	item.Quantity = 1
-	gen := NewSigilGen()
-	if _, err := gen.LoadSaveFile(path); err != nil {
-		return nil, fmt.Errorf("读取配装存档失败: %w", err)
-	}
-	if err := gen.AddToQueue(item); err != nil {
-		return nil, fmt.Errorf("因子配置不合法: %w", err)
-	}
-	result, err := gen.ApplyQueue(path)
-	if err != nil {
-		return nil, fmt.Errorf("创建配装因子失败: %w", err)
-	}
-	return result, nil
-}
-
 // ── 存档索引：一次解析、读写共用（"所见即所写"）────────────────────────
 
 type loadoutIndex struct {

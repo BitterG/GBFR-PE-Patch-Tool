@@ -18,7 +18,7 @@ var assets fs.FS = rawAssetsFS
 //go:embed data/badges.json
 var badgeNamesRaw []byte
 
-//go:embed internal/backend/data/quest_names_i18n.csv
+//go:embed data/quest_names_i18n.csv
 var questCSVData []byte
 
 //go:embed data/sigils.json data/traits.json data/secondary-trait-rules.json data/sigil-legality.json

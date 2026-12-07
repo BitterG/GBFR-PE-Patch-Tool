@@ -7,12 +7,6 @@ import (
 	"io/fs"
 )
 
-//go:embed resources/patch_core.dll
-var patchCoreDLL []byte
-
-//go:embed data/badges.json
-var badgeCatalogJSON []byte
-
 //go:embed data/ap_tree_panel_growth.json
 var legacyMasteryPanelGrowthJSON []byte
 
@@ -45,15 +39,6 @@ var progressionItemsJSON []byte
 
 //go:embed data/weapons.json
 var progressionWeaponsJSON []byte
-
-//go:embed data/runtime_patch_catalog.json
-var runtimePatchCatalogJSON []byte
-
-//go:embed data/runtime_patch_overrides_2.0.2.json
-var runtimePatchRuntimeOverridesJSON []byte
-
-//go:embed data/quest_names_i18n.csv
-var questCSVData []byte
 
 //go:embed data/sigils.json data/traits.json data/secondary-trait-rules.json
 var rawDataFilesFS embed.FS

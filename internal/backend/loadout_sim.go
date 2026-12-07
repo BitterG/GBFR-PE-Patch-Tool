@@ -185,24 +185,6 @@ type EffectTotal struct {
 	Sources  []string `json:"sources"`
 }
 
-// LoadoutSimulation 同时保留合并后的总计与逐词条明细。
-type LoadoutSimulation struct {
-	Totals        []EffectTotal         `json:"totals"`
-	DynamicTotals []EffectTotal         `json:"dynamicTotals"`
-	Bonuses       []TraitBonus          `json:"bonuses"`
-	FinalStats    *LoadoutFinalStats    `json:"finalStats,omitempty"`
-	Weapon        *LoadoutWeaponContext `json:"weapon,omitempty"`
-	WeaponSkills  []LoadoutWeaponSkill  `json:"weaponSkills"`
-}
-
-// SimSigilInput 是模拟器的单颗因子输入（主/副词条 hash + 等级）。
-type SimSigilInput struct {
-	PrimaryHash    uint32
-	PrimaryLevel   int
-	SecondaryHash  uint32
-	SecondaryLevel int
-}
-
 // simulateTraits 把若干 (词条hash,等级) 聚合成加成汇总。
 // hashToID：词条 hash → internalId（来自 catalog.traitByHash）。
 func simulateTraits(pairs []struct {
@@ -685,84 +667,4 @@ func readSigilTraitUnit(save *SaveData, unitID uint32) (uint32, int) {
 		}
 	}
 	return 0, 0
-}
-
-// LoadoutSimulate 对一组因子 SlotID 计算「词条加成总和」。
-// sigilSlotIDs 是 1403 里存的因子 SlotID（前端编辑器当前勾选的因子）。
-func (a *App) LoadoutSimulate(path string, sigilSlotIDs []uint32) ([]TraitBonus, error) {
-	cat, err := LoadCatalog()
-	if err != nil {
-		return nil, err
-	}
-	save, err := LoadSave(path)
-	if err != nil {
-		return nil, err
-	}
-	ix := buildLoadoutIndex(save)
-	hashToID := buildTraitHashToID(cat)
-
-	pairs := collectStoredSigilPairs(save, ix, sigilSlotIDs)
-	return simulateTraits(pairs, hashToID), nil
-}
-
-func collectStoredSigilPairs(save *SaveData, ix *loadoutIndex, sigilSlotIDs []uint32) []struct {
-	hash  uint32
-	level int
-} {
-	var pairs []struct {
-		hash  uint32
-		level int
-	}
-	for _, sid := range sigilSlotIDs {
-		gu, ok := ix.gemBySlotID[sid]
-		if !ok {
-			continue
-		}
-		ph, pl, sh, sl := readSigilTraits(save, gu)
-		if ph != 0 && ph != EmptyHash && pl > 0 {
-			pairs = append(pairs, struct {
-				hash  uint32
-				level int
-			}{ph, pl})
-		}
-		if sh != 0 && sh != EmptyHash && sl > 0 {
-			pairs = append(pairs, struct {
-				hash  uint32
-				level int
-			}{sh, sl})
-		}
-	}
-	return pairs
-}
-
-// LoadoutSimulateDraft 在不写档的前提下，把背包因子和当前构造草稿一起模拟。
-func (a *App) LoadoutSimulateDraft(path string, sigilSlotIDs []uint32, constructed []LoadoutConstructedSigil) (*LoadoutSimulation, error) {
-	cat, err := LoadCatalog()
-	if err != nil {
-		return nil, err
-	}
-	save, err := LoadSave(path)
-	if err != nil {
-		return nil, err
-	}
-	ix := buildLoadoutIndex(save)
-	pairs := collectStoredSigilPairs(save, ix, sigilSlotIDs)
-	for _, draft := range constructed {
-		prepared, err := prepareLoadoutSigil(cat, draft)
-		if err != nil {
-			return nil, fmt.Errorf("第 %d 个构造草稿无法模拟: %w", draft.Index+1, err)
-		}
-		pairs = append(pairs, struct {
-			hash  uint32
-			level int
-		}{prepared.primaryHash, prepared.item.PrimaryLevel})
-		if prepared.secondaryHash != 0 && prepared.secondaryHash != EmptyHash && prepared.secondaryLevel > 0 {
-			pairs = append(pairs, struct {
-				hash  uint32
-				level int
-			}{prepared.secondaryHash, prepared.secondaryLevel})
-		}
-	}
-	bonuses := simulateTraits(pairs, buildTraitHashToID(cat))
-	return &LoadoutSimulation{Totals: aggregateTraitEffects(bonuses), Bonuses: bonuses}, nil
 }

@@ -24,7 +24,7 @@ var badgeNamesRawGZ []byte
 
 var badgeNamesRaw = embedgz.MustGunzip(badgeNamesRawGZ)
 
-//go:embed embed_gz/internal/backend/data/quest_names_i18n.csv.gz
+//go:embed embed_gz/data/quest_names_i18n.csv.gz
 var questCSVDataGZ []byte
 
 var questCSVData = embedgz.MustGunzip(questCSVDataGZ)

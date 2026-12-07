@@ -25,9 +25,23 @@ import (
 // 这与游戏内手动保存的配装完全同构。
 //
 // 「角色块」不能由角色序号推算：实测 SaveData1 的伊欧块基址是 20060，
-// 而 SaveData2 的 20060 属于欧根（存档有转换存档 / DLC 两套角色布局，
-// 见 save_app.go）。块基址恒对齐 15 边界，故槽位号取模即可，归属角色一律读 3003。
+// 而 SaveData2 的 20060 属于欧根（存档有转换存档 / DLC 两套角色布局）。
+// 块基址恒对齐 15 边界，故槽位号取模即可，归属角色一律读 3003。
 //
+
+// Character identities are stored in IDType 1301. DLC-created and converted
+// saves place these hashes in different slots, so names must follow the hash,
+// not a global old/new positional table.
+var characterNameByHash = map[uint32]string{
+	0x2A26B1B2: "古兰", 0xA4ACBA76: "姬塔", 0x18E2F9F9: "卡塔莉娜", 0x079DF0CC: "拉卡姆",
+	0x4D0A60C3: "伊欧", 0xDD7A151E: "欧根", 0xC8616284: "萝赛塔", 0x978E4B18: "冈达葛萨",
+	0xC3FFD418: "菲莉", 0x22E437E5: "兰斯洛特", 0x2EBE91D5: "巴恩", 0xBDEF7181: "珀西瓦尔",
+	0x627BCB0D: "齐格飞", 0xFD3BE362: "夏洛特", 0xBAD16E3B: "索恩", 0xFC6CDF7B: "尤达拉哈",
+	0xE7053919: "娜露梅", 0x1BB37EF0: "伽兰查", 0x0D21B430: "塞达", 0xA3A3CB2F: "伊德",
+	0xF0EB77EF: "巴萨拉卡", 0xAA66178A: "卡莉奥丝特罗", 0x718E1A14: "圣德芬", 0x296471BE: "希耶提",
+	0x74DD4C79: "菲迪埃尔", 0x9A8AF295: "贝阿朵丽丝", 0x25D46F4B: "玛琪拉菲菈", 0x9B15CFB1: "尤斯提斯",
+	0x646C3168: "芙劳",
+}
 // 写入前提（实测 SaveData2(3).dat 与 SaveData1.dat 一致）：
 // 615 个预设槽（UnitID 20000..20614 = 41 个角色块 × 15 槽）在存档里**全部预先分配**，
 // 空槽的六个字段同样存在，只是 3003=EmptyHash。各字段 ValueCnt 恒定：

@@ -32,12 +32,10 @@ var rootFiles = []packSpec{
 	{src: "data/summon_sub_params.json", dst: "embed_gz/data/summon_sub_params.json.gz", alwaysGzip: true},
 	{src: "data/wrightstones.json", dst: "embed_gz/data/wrightstones.json.gz", alwaysGzip: true},
 	{src: "data/wrightstone_traits.json", dst: "embed_gz/data/wrightstone_traits.json.gz", alwaysGzip: true},
-	{src: "internal/backend/data/quest_names_i18n.csv", dst: "embed_gz/internal/backend/data/quest_names_i18n.csv.gz", alwaysGzip: true},
+	{src: "data/quest_names_i18n.csv", dst: "embed_gz/data/quest_names_i18n.csv.gz", alwaysGzip: true},
 }
 
 var backendFiles = []packSpec{
-	{src: "internal/backend/resources/patch_core.dll", dst: "internal/backend/embed_gz/resources/patch_core.dll.gz", alwaysGzip: true},
-	{src: "internal/backend/data/badges.json", dst: "internal/backend/embed_gz/data/badges.json.gz", alwaysGzip: true},
 	{src: "internal/backend/data/ap_tree_panel_growth.json", dst: "internal/backend/embed_gz/data/ap_tree_panel_growth.json.gz", alwaysGzip: true},
 	{src: "internal/backend/data/logs_skillboard_layout.json", dst: "internal/backend/embed_gz/data/logs_skillboard_layout.json.gz", alwaysGzip: true},
 	{src: "internal/backend/data/logs_skillboard_zh_cn.json", dst: "internal/backend/embed_gz/data/logs_skillboard_zh_cn.json.gz", alwaysGzip: true},
@@ -49,9 +47,6 @@ var backendFiles = []packSpec{
 	{src: "internal/backend/data/skill_names.json", dst: "internal/backend/embed_gz/data/skill_names.json.gz", alwaysGzip: true},
 	{src: "internal/backend/data/items.json", dst: "internal/backend/embed_gz/data/items.json.gz", alwaysGzip: true},
 	{src: "internal/backend/data/weapons.json", dst: "internal/backend/embed_gz/data/weapons.json.gz", alwaysGzip: true},
-	{src: "internal/backend/data/runtime_patch_catalog.json", dst: "internal/backend/embed_gz/data/runtime_patch_catalog.json.gz", alwaysGzip: true},
-	{src: "internal/backend/data/runtime_patch_overrides_2.0.2.json", dst: "internal/backend/embed_gz/data/runtime_patch_overrides_2.0.2.json.gz", alwaysGzip: true},
-	{src: "internal/backend/data/quest_names_i18n.csv", dst: "internal/backend/embed_gz/data/quest_names_i18n.csv.gz", alwaysGzip: true},
 	{src: "internal/backend/data/sigils.json", dst: "internal/backend/embed_gz/data/sigils.json.gz", alwaysGzip: true},
 	{src: "internal/backend/data/traits.json", dst: "internal/backend/embed_gz/data/traits.json.gz", alwaysGzip: true},
 	{src: "internal/backend/data/secondary-trait-rules.json", dst: "internal/backend/embed_gz/data/secondary-trait-rules.json.gz", alwaysGzip: true},

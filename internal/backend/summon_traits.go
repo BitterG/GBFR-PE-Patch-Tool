@@ -2,6 +2,52 @@ package backend
 
 import "fmt"
 
+const (
+	summonInvalidTypeHash         = 0x887AE0B0
+	summonMainTraitSafetyMaxLevel = uint32(15)
+	summonSubParamSafetyMaxLevel  = uint32(9)
+)
+
+type SummonOption struct {
+	Hash      uint32    `json:"hash"`
+	Name      string    `json:"name"`
+	MaxLevel  int       `json:"maxLevel"`
+	Cost      int       `json:"cost"`
+	EquipCost int       `json:"equipCost"`
+	Tier      string    `json:"tier"`
+	Mode      string    `json:"mode"`
+	TypeName  string    `json:"typeName"`
+	IsPercent bool      `json:"isPercent"`
+	Values    []float64 `json:"values"`
+}
+
+type summonTypeFile struct {
+	Summons []struct {
+		Hash        string `json:"hash"`
+		DisplayName string `json:"displayName"`
+		Cost        int    `json:"cost"`
+		TypeName    string `json:"typeName"`
+	} `json:"summons"`
+}
+
+type summonSkillFile struct {
+	Skills []struct {
+		Hash        string `json:"hash"`
+		DisplayName string `json:"displayName"`
+		MaxLevel    int    `json:"maxLevel"`
+	} `json:"skills"`
+}
+
+type summonSubParamFile struct {
+	SubParams []struct {
+		Hash        string    `json:"hash"`
+		DisplayName string    `json:"displayName"`
+		MaxLevel    int       `json:"maxLevel"`
+		IsPercent   bool      `json:"isPercent"`
+		Values      []float64 `json:"values"`
+	} `json:"subParams"`
+}
+
 // SummonTraitState is the save/runtime-neutral summon trait payload. Offline
 // loadout edits deliberately keep TypeHash unchanged and only persist
 // 1458/1459/1460.
