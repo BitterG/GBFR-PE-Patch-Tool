@@ -409,8 +409,28 @@ func fixSlotDataHash(slot []byte) error {
 	return nil
 }
 
-// GetCharacterStats reads character-use counters from save character slots.
-func (a *App) GetCharacterStats(path string, newSave bool) ([]CharacterStat, error) {
+const (
+	firstCharacterSlot uint32 = 10000
+	maxCharacterSlots  uint32 = 100
+)
+
+// Character identities are stored in IDType 1301. DLC-created and converted
+// saves place these hashes in different slots, so names must follow the hash,
+// not a global old/new positional table.
+var characterNameByHash = map[uint32]string{
+	0x2A26B1B2: "古兰", 0xA4ACBA76: "姬塔", 0x18E2F9F9: "卡塔莉娜", 0x079DF0CC: "拉卡姆",
+	0x4D0A60C3: "伊欧", 0xDD7A151E: "欧根", 0xC8616284: "萝赛塔", 0x978E4B18: "冈达葛萨",
+	0xC3FFD418: "菲莉", 0x22E437E5: "兰斯洛特", 0x2EBE91D5: "巴恩", 0xBDEF7181: "珀西瓦尔",
+	0x627BCB0D: "齐格飞", 0xFD3BE362: "夏洛特", 0xBAD16E3B: "索恩", 0xFC6CDF7B: "尤达拉哈",
+	0xE7053919: "娜露梅", 0x1BB37EF0: "伽兰查", 0x0D21B430: "塞达", 0xA3A3CB2F: "伊德",
+	0xF0EB77EF: "巴萨拉卡", 0xAA66178A: "卡莉奥丝特罗", 0x718E1A14: "圣德芬", 0x296471BE: "希耶提",
+	0x74DD4C79: "菲迪埃尔", 0x9A8AF295: "贝阿朵丽丝", 0x25D46F4B: "玛琪拉菲菈", 0x9B15CFB1: "尤斯提斯",
+	0x646C3168: "芙劳",
+}
+
+// GetCharacterStats reads character-use counters from save character slots,
+// automatically identifying each character by its stored identity hash (IDType 1301).
+func (a *App) GetCharacterStats(path string) ([]CharacterStat, error) {
 	save, err := LoadSaveFile(path)
 	if err != nil {
 		return nil, err
@@ -418,16 +438,15 @@ func (a *App) GetCharacterStats(path string, newSave bool) ([]CharacterStat, err
 	if save.SlotData == nil {
 		return nil, fmt.Errorf("存档SlotData为空")
 	}
-	return characterStatsForSave(save.SlotData, newSave), nil
+	return characterStatsForSave(save.SlotData), nil
 }
 
-func (a *App) UpdateCharacterStat(path string, newSave bool, slot, count uint32) error {
+func (a *App) UpdateCharacterStat(path string, slot, count uint32) error {
 	if count > uint32(^uint32(0)>>1) {
 		return fmt.Errorf("角色次数不能超过 %d", uint32(^uint32(0)>>1))
 	}
-	characterNames := characterNamesForSave(newSave)
-	if int(slot) >= len(characterNames) || characterNames[slot] == "" {
-		return fmt.Errorf("角色槽位与当前存档版本不匹配")
+	if slot >= maxCharacterSlots {
+		return fmt.Errorf("角色槽位 %d 超出有效范围", slot)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -443,7 +462,15 @@ func (a *App) UpdateCharacterStat(path string, newSave bool, slot, count uint32)
 		return fmt.Errorf("存档SlotData范围无效")
 	}
 	slotData := raw[slotOffset : slotOffset+slotSize]
-	valueOffsets, err := flatBufferUIntValueOffsets(slotData, 7, SaveID_CharacterQuestUse, 10000+slot)
+	idOffsets, err := flatBufferUIntValueOffsets(slotData, 7, SaveID_CharacterID, firstCharacterSlot+slot)
+	if err != nil || len(idOffsets) == 0 {
+		return fmt.Errorf("读取角色标识失败: %w", err)
+	}
+	charaHash := binary.LittleEndian.Uint32(slotData[idOffsets[0]:])
+	if _, ok := characterNameByHash[charaHash]; !ok {
+		return fmt.Errorf("槽位 %d 对应的角色标识 0x%08X 无法识别", slot, charaHash)
+	}
+	valueOffsets, err := flatBufferUIntValueOffsets(slotData, 7, SaveID_CharacterQuestUse, firstCharacterSlot+slot)
 	if err != nil || len(valueOffsets) == 0 {
 		return fmt.Errorf("读取角色次数失败: %w", err)
 	}
@@ -461,39 +488,33 @@ func (a *App) UpdateCharacterStat(path string, newSave bool, slot, count uint32)
 	return nil
 }
 
-func characterNamesForSave(newSave bool) []string {
-	oldCharacterNames := []string{
-		"古兰", "姬塔", "卡塔莉娜", "拉卡姆", "伊欧", "欧根", "", "萝赛塔", "冈达葛萨", "菲莉",
-		"兰斯洛特", "巴恩", "珀西瓦尔", "", "齐格飞", "夏洛特", "索恩", "尤达拉哈", "娜露梅", "伽兰查",
-		"塞达", "伊德", "巴萨拉卡", "", "卡莉奥丝特罗", "", "", "圣德芬", "希耶提", "",
-		"", "", "", "", "", "", "菲迪埃尔", "贝阿朵丽丝", "玛琪拉菲菈", "尤斯提斯", "芙劳",
-	}
-	if !newSave {
-		return oldCharacterNames
-	}
-	return []string{
-		"古兰", "姬塔", "菲迪埃尔", "卡塔莉娜", "拉卡姆", "伊欧", "欧根", "", "萝赛塔", "冈达葛萨",
-		"菲莉", "兰斯洛特", "贝阿朵丽丝", "巴恩", "珀西瓦尔", "", "齐格飞", "夏洛特", "索恩", "尤达拉哈",
-		"娜露梅", "伽兰查", "塞达", "伊德", "巴萨拉卡", "", "卡莉奥丝特罗", "", "", "圣德芬",
-		"希耶提", "玛琪拉菲菈", "尤斯提斯", "", "芙劳",
-	}
-}
-
-func characterStatsForSave(data *SaveDataBinary, newSave bool) []CharacterStat {
-	const firstCharacterSlot uint32 = 10000
-	characterNames := characterNamesForSave(newSave)
-	counts := make(map[uint32]int32, len(characterNames))
+func characterStatsForSave(data *SaveDataBinary) []CharacterStat {
+	counts := make(map[uint32]int32, maxCharacterSlots)
+	identities := make(map[uint32]uint32, maxCharacterSlots)
 	for _, unit := range data.UIntTable {
-		if unit.IDType == SaveID_CharacterQuestUse && len(unit.ValueData) > 0 && unit.UnitID >= firstCharacterSlot && unit.UnitID < firstCharacterSlot+uint32(len(characterNames)) {
-			counts[unit.UnitID-firstCharacterSlot] = int32(unit.ValueData[0])
+		if len(unit.ValueData) == 0 || unit.UnitID < firstCharacterSlot || unit.UnitID >= firstCharacterSlot+maxCharacterSlots {
+			continue
+		}
+		slot := unit.UnitID - firstCharacterSlot
+		switch unit.IDType {
+		case SaveID_CharacterQuestUse:
+			counts[slot] = int32(unit.ValueData[0])
+		case SaveID_CharacterID:
+			identities[slot] = unit.ValueData[0]
 		}
 	}
 
-	stats := make([]CharacterStat, 0, len(characterNames))
-	for slot, name := range characterNames {
-		if name != "" {
-			stats = append(stats, CharacterStat{Slot: uint32(slot), Name: name, Count: counts[uint32(slot)]})
+	stats := make([]CharacterStat, 0, len(characterNameByHash))
+	for slot := uint32(0); slot < maxCharacterSlots; slot++ {
+		hash, hasID := identities[slot]
+		if !hasID {
+			continue
 		}
+		name, ok := characterNameByHash[hash]
+		if !ok {
+			continue
+		}
+		stats = append(stats, CharacterStat{Slot: slot, Name: name, Count: counts[slot]})
 	}
 	return stats
 }

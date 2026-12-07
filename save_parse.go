@@ -30,6 +30,7 @@ const (
 	SaveID_GemWornBy          = 2706
 	SaveID_WeaponID           = 2803
 	SaveID_WeaponXP           = 2804
+	SaveID_CharacterID        = 1301
 	SaveID_CharacterQuestUse  = 1314
 	SaveID_FavoriteChara      = 4601
 	SaveID_IsUnlocked         = 7102

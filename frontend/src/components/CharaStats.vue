@@ -8,13 +8,13 @@ const list = ref([])
 const savePath = ref('')
 const loading = ref(false)
 const sortDesc = ref(false)
-const newSave = ref(false)
 const editMode = ref(false)
 const editingSlot = ref(null)
 const editValue = ref(0)
 const showEditConfirm = ref(false)
 const savingSlot = ref(null)
 const error = ref('')
+let loadEpoch = 0
 
 const sorted = computed(() => {
   if (!sortDesc.value) return list.value
@@ -26,30 +26,27 @@ async function scanSaves() {
 }
 
 async function load(path) {
+  const epoch = ++loadEpoch
   loading.value = true
   savePath.value = path
   error.value = ''
+  editingSlot.value = null
   try {
-    list.value = await GetCharacterStats(path, newSave.value) || []
+    const rows = await GetCharacterStats(path) || []
+    if (epoch !== loadEpoch || path !== savePath.value) return
+    list.value = rows
   } catch (err) {
+    if (epoch !== loadEpoch) return
     list.value = []
     error.value = String(err)
   } finally {
-    loading.value = false
+    if (epoch === loadEpoch) loading.value = false
   }
 }
 
 async function refresh() {
   await scanSaves()
   if (savePath.value) await load(savePath.value)
-}
-
-function switchVersion(value) {
-  if (newSave.value === value) return
-  newSave.value = value
-  editMode.value = false
-  editingSlot.value = null
-  if (savePath.value) load(savePath.value)
 }
 
 function toggleEditMode() {
@@ -83,7 +80,7 @@ async function saveEdit(character) {
   savingSlot.value = character.slot
   error.value = ''
   try {
-    await UpdateCharacterStat(savePath.value, newSave.value, character.slot, editValue.value)
+    await UpdateCharacterStat(savePath.value, character.slot, editValue.value)
     character.count = editValue.value
     editingSlot.value = null
   } catch (err) {
@@ -111,11 +108,7 @@ onMounted(scanSaves)
         <button class="btn-refresh" @click="refresh">{{ t('common.refresh') }}</button>
       </div>
       <div class="version-row">
-        <span class="version-label">{{ t('characterStats.saveVersion') }}</span>
-        <div class="version-switch">
-          <button :class="{ on: !newSave }" @click="switchVersion(false)">{{ t('characterStats.legacySave') }}</button>
-          <button :class="{ on: newSave }" @click="switchVersion(true)">{{ t('characterStats.newSave') }}</button>
-        </div>
+        <span class="version-label">{{ t('characterStats.autoDetectHint') }}</span>
         <button v-if="list.length" class="btn-sort" @click="sortDesc = !sortDesc">
           {{ sortDesc ? t('characterStats.restoreOrder') : t('characterStats.sortByCount') }}
         </button>
@@ -143,7 +136,7 @@ onMounted(scanSaves)
             <span class="col-name">{{ t('characterStats.character') }}</span>
             <span class="col-count">{{ t('characterStats.count') }}</span>
           </div>
-          <div v-for="c in sorted" :key="c.name" class="row">
+          <div v-for="c in sorted" :key="c.slot" class="row">
             <span class="col-name">{{ c.name }}</span>
             <span v-if="!editMode || editingSlot !== c.slot" class="col-count">{{ c.count }}</span>
             <div v-else class="count-edit">
@@ -167,12 +160,8 @@ onMounted(scanSaves)
 .title { font-size:0.88rem; font-weight:600; color:rgba(255,255,255,0.65); letter-spacing:1px; }
 .hint { font-size:0.68rem; color:rgba(255,255,255,0.25); text-align:right; }
 .slots { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-.version-row { display:flex; align-items:center; gap:10px; }
-.version-label { font-size:0.76rem; color:rgba(255,255,255,0.4); }
-.version-switch { display:flex; border:1px solid rgba(255,255,255,0.12); border-radius:6px; overflow:hidden; }
-.version-switch button { padding:6px 10px; border:0; border-right:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.03); color:rgba(255,255,255,0.45); font-size:0.72rem; cursor:pointer; }
-.version-switch button:last-child { border-right:0; }
-.version-switch button.on { background:rgba(103,232,249,0.12); color:#67e8f9; }
+.version-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.version-label { flex:1; min-width:200px; font-size:0.74rem; color:rgba(255,255,255,0.42); }
 .slot-btn, .btn-refresh, .btn-sort { padding:6px 14px; border-radius:6px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.05); color:rgba(255,255,255,0.5); font-size:0.78rem; cursor:pointer; transition:background 0.2s; }
 .btn-sort.on { border-color:rgba(103,232,249,0.4); background:rgba(103,232,249,0.1); color:#67e8f9; }
 .slot-btn { padding:8px 14px; }
