@@ -1,0 +1,17 @@
+{
+  "equipment": {
+    "inventory": "Inventory editor",
+    "edit": "Equipment editor (offline)",
+    "note": "Choose a save and character. Edit one equipped sigil or imbued stone at a time. Each export opens the verified copy without changing the original or running game. Other loadouts sharing the item will also reflect changes.",
+    "open": "Choose save",
+    "export": "Save & verify copy",
+    "verified": "Verified. Current file: ",
+    "stone": "Imbued stone",
+    "slot": "Sigil slot",
+    "trait": "Trait",
+    "none": "No equipped sigils or imbued stone for this character.",
+    "item": "Equipment",
+    "choose": "Select character",
+    "empty": "Empty slot"
+  }
+}
