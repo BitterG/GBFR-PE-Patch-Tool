@@ -105,3 +105,68 @@ bool StartLatencyPartyCollector();
 // Pass processTerminating=true when called from DllMain(DLL_PROCESS_DETACH)
 // with lpReserved != nullptr so we never wait on threads under the loader lock.
 void StopLatencyPartyCollector(bool processTerminating);
+
+// Shared-memory command channel for Party actions (e.g. in-quest Leader Kick).
+// Mapping name: L"Local\\GBFR_PatchCore_PartyCmd_v1_<pid>"
+// Event name:   L"Local\\GBFR_PatchCore_PartyCmdEvt_v1_<pid>"
+// Owner mutex:  L"Local\\GBFR_PatchCore_PartyCmdOwner_v1_<pid>"
+//
+// Protocol (Go -> patch_core.dll):
+//   1. Verify magic/version/struct_size and ready == 1.
+//   2. Populate op, target_slot, send_all_slots, target_unique_id, target_entity_id.
+//   3. Atomic-increment request_seq and SetEvent on PartyCmdEvt.
+//   4. Poll completed_seq until it equals request_seq, then read result & party_error.
+
+static constexpr uint32_t kPartyCmdShmMagic   = 0x444D4347u; // "GCMD" (LE)
+static constexpr uint32_t kPartyCmdShmVersion = 1u;
+
+static constexpr uint32_t kPartyCmdOpKickPeer = 1u;
+
+static constexpr int32_t kPartyCmdResultOk                  = 0;
+static constexpr int32_t kPartyCmdResultInvalidRequest      = -1;
+static constexpr int32_t kPartyCmdResultPartyNotReady       = -2;
+static constexpr int32_t kPartyCmdResultNotInNetwork        = -3;
+static constexpr int32_t kPartyCmdResultLocalEpNotFound     = -4;
+static constexpr int32_t kPartyCmdResultTargetEpNotFound    = -5;
+static constexpr int32_t kPartyCmdResultSendExportMissing   = -6;
+static constexpr int32_t kPartyCmdResultSendFailed          = -7;
+static constexpr int32_t kPartyCmdResultException           = -8;
+static constexpr int32_t kPartyCmdResultUnsupportedOp       = -9;
+
+#pragma pack(push, 1)
+
+struct LatencyPartyCmdShmV1
+{
+    uint32_t          magic;                // +0   (4)  0x444D4347 ("GCMD")
+    uint32_t          version;              // +4   (4)  1
+    uint32_t          struct_size;          // +8   (4)  sizeof(LatencyPartyCmdShmV1) = 116
+    uint32_t          pid;                  // +12  (4)  GetCurrentProcessId()
+    volatile uint32_t ready;                // +16  (4)  1 when handler thread is active
+    volatile uint32_t request_seq;          // +20  (4)  incremented by Go after writing request
+    volatile uint32_t completed_seq;        // +24  (4)  updated by DLL after finishing request
+    volatile int32_t  result;               // +28  (4)  kPartyCmdResult*
+    uint32_t          party_error;          // +32  (4)  last PartyError from PartyEndpointSendMessage
+    uint32_t          op;                   // +36  (4)  kPartyCmdOp*
+    int32_t           target_slot;          // +40  (4)  preferred slot (0..3), or -1 if unknown
+    uint32_t          send_all_slots;       // +44  (4)  1 = send slots 0..3 unicast to targetEp
+    uint32_t          target_unique_id;     // +48  (4)  optional Party unique_id fallback
+    char              target_entity_id[64]; // +52  (64) NUL-terminated ASCII PlayFab Entity ID
+};
+
+#pragma pack(pop)
+
+static_assert(sizeof(LatencyPartyCmdShmV1) == 116, "LatencyPartyCmdShmV1 must be 116 bytes");
+static_assert(offsetof(LatencyPartyCmdShmV1, magic) == 0, "cmd magic offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, version) == 4, "cmd version offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, struct_size) == 8, "cmd struct_size offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, pid) == 12, "cmd pid offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, ready) == 16, "cmd ready offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, request_seq) == 20, "cmd request_seq offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, completed_seq) == 24, "cmd completed_seq offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, result) == 28, "cmd result offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, party_error) == 32, "cmd party_error offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, op) == 36, "cmd op offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, target_slot) == 40, "cmd target_slot offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, send_all_slots) == 44, "cmd send_all_slots offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, target_unique_id) == 48, "cmd target_unique_id offset");
+static_assert(offsetof(LatencyPartyCmdShmV1, target_entity_id) == 52, "cmd target_entity_id offset");

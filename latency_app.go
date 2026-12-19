@@ -94,6 +94,7 @@ type LatencySnapshot struct {
 	ConnectionState string          `json:"connectionState"`
 	HostName        string          `json:"hostName"`
 	HostPlatform    string          `json:"hostPlatform,omitempty"`
+	LocalIsHost     bool            `json:"localIsHost"`
 	PlayerCount     int             `json:"playerCount"`
 	SlotCount       int             `json:"slotCount"`
 	Players         []LatencyPeer   `json:"players"`
@@ -1103,6 +1104,9 @@ func buildLatencySnapshotWithMemory(baseURL string, party latencyBridgeParty, he
 		if player.Slot >= 0 {
 			knownSlots[player.Slot] = struct{}{}
 		}
+		if player.Local && player.Leader {
+			snapshot.LocalIsHost = true
+		}
 		if player.Leader {
 			if snapshot.HostName == "" {
 				if player.InGameName != "" {
@@ -1113,6 +1117,14 @@ func buildLatencySnapshotWithMemory(baseURL string, party latencyBridgeParty, he
 			}
 			if snapshot.HostPlatform == "" && player.Platform != "" {
 				snapshot.HostPlatform = player.Platform
+			}
+		}
+	}
+	if !snapshot.LocalIsHost {
+		for _, mm := range mem.LobbyMembers {
+			if mm.IsLocal && mm.IsOwner {
+				snapshot.LocalIsHost = true
+				break
 			}
 		}
 	}
@@ -1286,6 +1298,114 @@ func (a *App) storeLatencySnapshot(snapshot LatencySnapshot) {
 	a.latencySnapCache = snapshot
 	a.latencySnapAt = time.Now()
 	a.latencySnapMu.Unlock()
+}
+
+func (a *App) invalidateLatencySnapshotCache() {
+	a.latencySnapMu.Lock()
+	a.latencySnapAt = time.Time{}
+	a.latencySnapMu.Unlock()
+}
+
+// validateLatencyKickRequest 校验踢出请求的权限与目标合法性（纯函数，供单测覆盖）。
+func validateLatencyKickRequest(
+	snapshot LatencySnapshot,
+	mem latencyMemorySnapshot,
+	entityID string,
+	slot int,
+	uniqueID uint32,
+) (resolvedEntity string, resolvedSlot int, resolvedUID uint32, err error) {
+	if !snapshot.OK || !snapshot.InParty {
+		return "", -1, 0, fmt.Errorf("当前未在联机房间中，无法踢出玩家")
+	}
+
+	// 优先以游戏内存 LobbyPlayFab 的本机成员 IsOwner 为准，未读到时回退到快照的 LocalIsHost。
+	hasMemLocal := false
+	memLocalOwner := false
+	for _, mm := range mem.LobbyMembers {
+		if mm.IsLocal {
+			hasMemLocal = true
+			if mm.IsOwner {
+				memLocalOwner = true
+			}
+		}
+	}
+	isHost := snapshot.LocalIsHost
+	if hasMemLocal {
+		isHost = memLocalOwner
+	}
+	if !isHost {
+		return "", -1, 0, fmt.Errorf("仅房主可以踢出玩家")
+	}
+
+	wantEntity := normalizeEntityID(entityID)
+	if wantEntity == "" && uniqueID == 0 {
+		return "", -1, 0, fmt.Errorf("缺少目标玩家标识")
+	}
+
+	var matched *LatencyPeer
+	for idx := range snapshot.Players {
+		p := &snapshot.Players[idx]
+		if wantEntity != "" && normalizeEntityID(p.EntityID) == wantEntity {
+			matched = p
+			break
+		}
+		if wantEntity == "" && uniqueID != 0 && p.UniqueID == uniqueID {
+			matched = p
+			break
+		}
+	}
+	if matched == nil {
+		return "", -1, 0, fmt.Errorf("未在当前房间中找到该玩家（可能已离房）")
+	}
+	if matched.Local {
+		return "", -1, 0, fmt.Errorf("不能踢出自己")
+	}
+	if matched.Leader {
+		return "", -1, 0, fmt.Errorf("不能踢出房主")
+	}
+
+	resolvedEntity = strings.TrimSpace(matched.EntityID)
+	if resolvedEntity == "" {
+		resolvedEntity = strings.TrimSpace(entityID)
+	}
+	normTarget := normalizeEntityID(resolvedEntity)
+	for _, mm := range mem.LobbyMembers {
+		if normTarget != "" && normalizeEntityID(mm.EntityID) == normTarget {
+			if mm.IsLocal {
+				return "", -1, 0, fmt.Errorf("不能踢出自己")
+			}
+			if mm.IsOwner {
+				return "", -1, 0, fmt.Errorf("不能踢出房主")
+			}
+		}
+	}
+
+	resolvedSlot = matched.Slot
+	if resolvedSlot < 0 && slot >= 0 {
+		resolvedSlot = slot
+	}
+	resolvedUID = matched.UniqueID
+	if resolvedUID == 0 {
+		resolvedUID = uniqueID
+	}
+	return resolvedEntity, resolvedSlot, resolvedUID, nil
+}
+
+// LatencyKickPlayer 由房主在大厅或对局内定向踢出指定队友。
+func (a *App) LatencyKickPlayer(entityID string, slot int, uniqueID uint32) error {
+	a.invalidateLatencySnapshotCache()
+	snapshot := a.LatencySnapshot()
+	mem := readLatencyMemorySnapshot()
+
+	resolvedEntity, resolvedSlot, resolvedUID, err := validateLatencyKickRequest(snapshot, mem, entityID, slot, uniqueID)
+	if err != nil {
+		return err
+	}
+	if err := builtinLatencyParty.kickPeer(resolvedEntity, resolvedSlot, resolvedUID); err != nil {
+		return err
+	}
+	a.invalidateLatencySnapshotCache()
+	return nil
 }
 
 // ── 调试信息 ────────────────────────────────────────────────────────────────

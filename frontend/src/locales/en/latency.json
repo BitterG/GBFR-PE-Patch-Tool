@@ -37,6 +37,7 @@
       "rtt": "Latency",
       "route": "Route",
       "state": "State",
+      "action": "Action",
       "empty": "No party members yet (appears automatically in an online room)",
       "nameFallback": "{count} player(s) are only known by slot: PlayFab lobby properties contain no member → entity-id mapping, so platform nicknames cannot be bound to a specific player (host and yourself are resolved from deterministic sources)",
       "unknownName": "Unknown",
@@ -64,6 +65,16 @@
       "local": "Local",
       "relay": "Relay",
       "direct": "Direct"
+    },
+    "kick": {
+      "button": "Kick",
+      "confirm": "Confirm",
+      "kicking": "Kicking…",
+      "tooltip": "Kick this player as host (works in both lobby and active quests; click twice to confirm)",
+      "sent": "Kick command sent to {name}",
+      "failed": "Kick failed: {error}",
+      "hostHint": "You are the host: click Kick (twice to confirm) to remove a teammate in either the lobby or an active quest. During a quest, an AI companion takes over cleanly.",
+      "nonHostHint": "Only the room host can kick teammates."
     },
     "overlay": {
       "title": "Overlay",

@@ -67,6 +67,45 @@ using FnPartyEndpointGetEndpointStatistics = PartyError(*)(
     const PartyEndpointStatistic* statisticTypes,
     uint64_t* statisticValues);
 
+// Binary-verified against granblue_fantasy_relink.exe 0x142561980 (GameNetworkPlayFab::SendRawMessage)
+// and PartyWin.dll PartyEndpointSendMessage (RVA 0x18BC0).
+struct PartyDataBuffer
+{
+    const void* buffer;          // +0x00 (8)
+    uint32_t    bufferByteCount; // +0x08 (4)
+    uint32_t    padding;         // +0x0C (4)
+};
+static_assert(sizeof(PartyDataBuffer) == 16, "PartyDataBuffer must be 16 bytes");
+
+static constexpr uint32_t kPartySendOpt_GuaranteedAndSequential = 3u; // GuaranteedDelivery(1) | SequentialOrdering(2); copies buffer synchronously
+
+using FnPartyEndpointSendMessage = PartyError(*)(
+    PartyEndpointHandle endpoint,
+    uint32_t targetEndpointCount,
+    const PartyEndpointHandle* targetEndpoints,
+    uint32_t options,
+    const void* queuingConfiguration,
+    uint32_t dataBufferCount,
+    const PartyDataBuffer* dataBuffers,
+    void* messageIdentifier);
+
+// Exact 28-byte wire format built by KickVoteManager::RequestKick (0x140C49802)
+// and handled by Packet 0x57 receiver (0x140BC3D40 -> 0x1403A6FA0(1) -> 0x1429552D0).
+#pragma pack(push, 1)
+struct GbfrLeaderKickPacket
+{
+    uint32_t header_type;      // +0x00 = 2
+    uint32_t packet_id;        // +0x04 = 0x57 (Leader Kick)
+    uint32_t total_size;       // +0x08 = 0x1C (28 bytes)
+    uint8_t  reliable_flag;    // +0x0C = 1
+    uint8_t  pad[3];           // +0x0D..0x0F = 0
+    uint32_t target_slot_id;   // +0x10 = target slot (0..3)
+    uint32_t reserved0;        // +0x14 = 0
+    uint32_t reserved1;        // +0x18 = 0
+};
+#pragma pack(pop)
+static_assert(sizeof(GbfrLeaderKickPacket) == 0x1C, "GbfrLeaderKickPacket must be 28 bytes");
+
 struct PartyApi
 {
     HMODULE                               module = nullptr;
@@ -82,6 +121,7 @@ struct PartyApi
     FnPartyEndpointIsLocal                EndpointIsLocal = nullptr;
     FnPartyEndpointGetDevice              EndpointGetDevice = nullptr;
     FnPartyEndpointGetEndpointStatistics  EndpointGetEndpointStatistics = nullptr;
+    FnPartyEndpointSendMessage            EndpointSendMessage = nullptr;
 };
 
 // ── Verified AOB signatures ─────────────────────────────────────────────────
@@ -113,13 +153,19 @@ static const char* kExePartyHandleCleanupAob =
 static constexpr DWORD kPollIntervalMs = 400;
 static constexpr size_t kMaxPatternLen = 128;
 
-static volatile LONG      g_started       = 0;
-static HANDLE             g_ownerMutex    = nullptr;
-static HANDLE             g_shmMapping    = nullptr;
-static LatencyPartyShmV1* g_shmView       = nullptr;
-static HANDLE             g_stopEvent     = nullptr;
-static HANDLE             g_workerThread  = nullptr;
-static uint32_t           g_writeSeq      = 0;
+static volatile LONG         g_started       = 0;
+static HANDLE                g_ownerMutex    = nullptr;
+static HANDLE                g_shmMapping    = nullptr;
+static LatencyPartyShmV1*    g_shmView       = nullptr;
+static HANDLE                g_cmdOwnerMutex = nullptr;
+static HANDLE                g_cmdMapping    = nullptr;
+static LatencyPartyCmdShmV1* g_cmdView       = nullptr;
+static HANDLE                g_cmdEvent      = nullptr;
+static HANDLE                g_stopEvent     = nullptr;
+static HANDLE                g_workerThread  = nullptr;
+static uint32_t              g_writeSeq      = 0;
+static bool                  g_ownsLatency   = false;
+static bool                  g_ownsCmd       = false;
 
 struct CollectorContext
 {
@@ -465,6 +511,8 @@ static bool EnsurePartyApiAndPrimarySlot(CollectorContext& ctx)
     allExports &= ResolveExport(mod, "PartyEndpointIsLocal", ctx.api.EndpointIsLocal);
     allExports &= ResolveExport(mod, "PartyEndpointGetDevice", ctx.api.EndpointGetDevice);
     allExports &= ResolveExport(mod, "PartyEndpointGetEndpointStatistics", ctx.api.EndpointGetEndpointStatistics);
+    // Optional export used by the in-quest kick command channel; never block latency collection if absent.
+    ResolveExport(mod, "PartyEndpointSendMessage", ctx.api.EndpointSendMessage);
 
     if (!allExports)
     {
@@ -869,17 +917,304 @@ static void PublishSnapshot(const LatencyPartyShmV1& snap)
     g_writeSeq = evenSeq;
 }
 
+static const char* NormalizeEntityTail(const char* s)
+{
+    if (!s) return "";
+    const char* lastColon = nullptr;
+    for (const char* p = s; *p != '\0'; ++p)
+    {
+        if (*p == ':') lastColon = p;
+    }
+    return (lastColon && lastColon[1] != '\0') ? (lastColon + 1) : s;
+}
+
+static char ToUpperAscii(char c)
+{
+    return (c >= 'a' && c <= 'z') ? static_cast<char>(c - ('a' - 'A')) : c;
+}
+
+static bool EntityIdMatchesNoCase(const char* a, const char* b)
+{
+    const char* pa = NormalizeEntityTail(a);
+    const char* pb = NormalizeEntityTail(b);
+    if (!pa || !pb || pa[0] == '\0' || pb[0] == '\0') return false;
+    while (*pa != '\0' && *pb != '\0')
+    {
+        if (ToUpperAscii(*pa) != ToUpperAscii(*pb)) return false;
+        ++pa;
+        ++pb;
+    }
+    return *pa == '\0' && *pb == '\0';
+}
+
+static int32_t ExecuteKickPeerSafe(
+    const PartyApi& api,
+    PartyHandle handle,
+    const char* targetEntityId,
+    uint32_t targetUniqueId,
+    int32_t targetSlot,
+    bool sendAllSlots,
+    uint32_t* outPartyError)
+{
+    if (outPartyError) *outPartyError = 0;
+    if (!api.EndpointSendMessage)
+    {
+        return kPartyCmdResultSendExportMissing;
+    }
+    const bool hasEntityId = (targetEntityId != nullptr && targetEntityId[0] != '\0');
+    if (!hasEntityId && targetUniqueId == 0)
+    {
+        return kPartyCmdResultInvalidRequest;
+    }
+
+    __try
+    {
+        uint32_t netCount = 0;
+        const PartyNetworkHandle* netsPtr = nullptr;
+        const PartyError netErr = api.GetNetworks(handle, &netCount, &netsPtr);
+        if (netErr != kPartyErrorSucceeded)
+        {
+            if (outPartyError) *outPartyError = netErr;
+            return kPartyCmdResultPartyNotReady;
+        }
+        if (netCount == 0 || netsPtr == nullptr || netsPtr[0] == nullptr)
+        {
+            return kPartyCmdResultNotInNetwork;
+        }
+        PartyNetworkHandle net = netsPtr[0];
+
+        uint32_t epCount = 0;
+        const PartyEndpointHandle* epsPtr = nullptr;
+        PartyEndpointHandle eps[16]{};
+        const PartyError epErr = api.NetworkGetEndpoints(net, &epCount, &epsPtr);
+        if (epErr != kPartyErrorSucceeded || epCount == 0 || epsPtr == nullptr)
+        {
+            if (outPartyError) *outPartyError = epErr;
+            return kPartyCmdResultNotInNetwork;
+        }
+        const uint32_t copiedEps = epCount < _countof(eps) ? epCount : static_cast<uint32_t>(_countof(eps));
+        for (uint32_t i = 0; i < copiedEps; ++i)
+        {
+            eps[i] = epsPtr[i];
+        }
+
+        PartyEndpointHandle localEp = nullptr;
+        PartyEndpointHandle targetEp = nullptr;
+        for (uint32_t i = 0; i < copiedEps; ++i)
+        {
+            PartyEndpointHandle ep = eps[i];
+            if (ep == nullptr) continue;
+            PartyBool isLocal = 0;
+            if (api.EndpointIsLocal(ep, &isLocal) != kPartyErrorSucceeded) continue;
+            if (isLocal)
+            {
+                if (localEp == nullptr) localEp = ep;
+                continue;
+            }
+            if (targetEp != nullptr) continue;
+
+            if (hasEntityId)
+            {
+                PartyString epEntity = nullptr;
+                if (api.EndpointGetEntityId(ep, &epEntity) == kPartyErrorSucceeded && epEntity != nullptr)
+                {
+                    char entityBuf[64]{};
+                    CopyAsciiBounded(entityBuf, sizeof(entityBuf), epEntity, sizeof(entityBuf) - 1);
+                    if (EntityIdMatchesNoCase(entityBuf, targetEntityId))
+                    {
+                        targetEp = ep;
+                        continue;
+                    }
+                }
+            }
+            if (!hasEntityId && targetUniqueId != 0)
+            {
+                uint16_t uid = 0;
+                if (api.EndpointGetUniqueIdentifier(ep, &uid) == kPartyErrorSucceeded &&
+                    static_cast<uint32_t>(uid) == targetUniqueId)
+                {
+                    targetEp = ep;
+                }
+            }
+        }
+
+        if (localEp == nullptr)
+        {
+            return kPartyCmdResultLocalEpNotFound;
+        }
+        if (targetEp == nullptr || targetEp == localEp)
+        {
+            return kPartyCmdResultTargetEpNotFound;
+        }
+
+        // Build the ordered list of target slot IDs to send unicast ONLY to targetEp.
+        // Packet 0x57 on the receiving client checks:
+        //   if (localSlot != pkt.target_slot_id) return; // immediate no-op
+        // Because quest-mode slot compaction can differ from lobby slot, sending the
+        // preferred slot first followed by any remaining slots in 0..3 (unicast to
+        // targetEp only) guarantees a single exact match without affecting any other peer.
+        uint32_t slotOrder[5]{};
+        uint32_t slotCount = 0;
+        if (targetSlot >= 0 && targetSlot <= 7)
+        {
+            slotOrder[slotCount++] = static_cast<uint32_t>(targetSlot);
+        }
+        if (sendAllSlots || slotCount == 0)
+        {
+            for (uint32_t s = 0; s < 4; ++s)
+            {
+                bool exists = false;
+                for (uint32_t k = 0; k < slotCount; ++k)
+                {
+                    if (slotOrder[k] == s)
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (!exists && slotCount < _countof(slotOrder))
+                {
+                    slotOrder[slotCount++] = s;
+                }
+            }
+        }
+
+        uint32_t sentOk = 0;
+        PartyError lastErr = kPartyErrorSucceeded;
+        for (uint32_t idx = 0; idx < slotCount; ++idx)
+        {
+            GbfrLeaderKickPacket pkt{};
+            pkt.header_type    = 2u;
+            pkt.packet_id      = 0x57u;
+            pkt.total_size     = static_cast<uint32_t>(sizeof(GbfrLeaderKickPacket));
+            pkt.reliable_flag  = 1u;
+            pkt.target_slot_id = slotOrder[idx];
+
+            PartyDataBuffer dataBuf{};
+            dataBuf.buffer          = &pkt;
+            dataBuf.bufferByteCount = static_cast<uint32_t>(sizeof(pkt));
+
+            const PartyEndpointHandle targetList[1] = { targetEp };
+            const PartyError err = api.EndpointSendMessage(
+                localEp,
+                1u,
+                targetList,
+                kPartySendOpt_GuaranteedAndSequential,
+                nullptr,
+                1u,
+                &dataBuf,
+                nullptr);
+            if (err == kPartyErrorSucceeded)
+            {
+                ++sentOk;
+            }
+            else
+            {
+                lastErr = err;
+            }
+        }
+
+        if (outPartyError) *outPartyError = lastErr;
+        return sentOk > 0 ? kPartyCmdResultOk : kPartyCmdResultSendFailed;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        if (outPartyError) *outPartyError = 0xE0000002u;
+        return kPartyCmdResultException;
+    }
+}
+
+static void ProcessPendingCommand(CollectorContext& ctx)
+{
+    if (!g_cmdView || !g_ownsCmd) return;
+
+    const uint32_t reqSeq = static_cast<uint32_t>(
+        InterlockedCompareExchange(reinterpret_cast<volatile LONG*>(&g_cmdView->request_seq), 0, 0));
+    const uint32_t doneSeq = static_cast<uint32_t>(
+        InterlockedCompareExchange(reinterpret_cast<volatile LONG*>(&g_cmdView->completed_seq), 0, 0));
+    if (reqSeq == 0 || reqSeq == doneSeq) return;
+
+    MemoryBarrier();
+
+    const uint32_t op = g_cmdView->op;
+    const int32_t targetSlot = g_cmdView->target_slot;
+    const bool sendAllSlots = (g_cmdView->send_all_slots != 0);
+    const uint32_t targetUniqueId = g_cmdView->target_unique_id;
+    char targetEntityId[64]{};
+    CopyAsciiBounded(targetEntityId, sizeof(targetEntityId), g_cmdView->target_entity_id, sizeof(targetEntityId) - 1);
+
+    int32_t result = kPartyCmdResultUnsupportedOp;
+    uint32_t partyErr = 0;
+
+    if (op == kPartyCmdOpKickPeer)
+    {
+        if (!EnsurePartyApiAndPrimarySlot(ctx))
+        {
+            result = kPartyCmdResultPartyNotReady;
+        }
+        else
+        {
+            bool usedFallback = false;
+            PartyHandle handle = ResolvePartyHandle(ctx, &usedFallback);
+            if (handle == nullptr)
+            {
+                result = kPartyCmdResultPartyNotReady;
+            }
+            else
+            {
+                result = ExecuteKickPeerSafe(
+                    ctx.api,
+                    handle,
+                    targetEntityId,
+                    targetUniqueId,
+                    targetSlot,
+                    sendAllSlots,
+                    &partyErr);
+            }
+        }
+    }
+
+    g_cmdView->party_error = partyErr;
+    InterlockedExchange(reinterpret_cast<volatile LONG*>(&g_cmdView->result), static_cast<LONG>(result));
+    MemoryBarrier();
+    InterlockedExchange(reinterpret_cast<volatile LONG*>(&g_cmdView->completed_seq), static_cast<LONG>(reqSeq));
+}
+
 static DWORD WINAPI LatencyCollectorThread(LPVOID)
 {
     CollectorContext ctx{};
     LatencyPartyShmV1 snap{};
 
+    HANDLE waitHandles[2]{};
+    DWORD waitCount = 0;
+    waitHandles[waitCount++] = g_stopEvent;
+    if (g_cmdEvent)
+    {
+        waitHandles[waitCount++] = g_cmdEvent;
+    }
+
+    ULONGLONG lastPollTick = 0;
     for (;;)
     {
-        PollOnce(ctx, snap);
-        PublishSnapshot(snap);
+        ProcessPendingCommand(ctx);
 
-        if (WaitForSingleObject(g_stopEvent, kPollIntervalMs) != WAIT_TIMEOUT)
+        const ULONGLONG now = GetTickCount64();
+        if (g_ownsLatency && (lastPollTick == 0 || now - lastPollTick >= kPollIntervalMs))
+        {
+            PollOnce(ctx, snap);
+            PublishSnapshot(snap);
+            lastPollTick = now;
+        }
+
+        DWORD timeoutMs = kPollIntervalMs;
+        if (g_ownsLatency && lastPollTick != 0)
+        {
+            const ULONGLONG elapsed = GetTickCount64() - lastPollTick;
+            timeoutMs = (elapsed >= kPollIntervalMs) ? 10 : static_cast<DWORD>(kPollIntervalMs - elapsed);
+        }
+
+        const DWORD waitRes = WaitForMultipleObjects(waitCount, waitHandles, FALSE, timeoutMs);
+        if (waitRes == WAIT_OBJECT_0)
         {
             break;
         }
@@ -899,6 +1234,26 @@ static void CleanupResourcesLocked()
         CloseHandle(g_stopEvent);
         g_stopEvent = nullptr;
     }
+    if (g_cmdEvent)
+    {
+        CloseHandle(g_cmdEvent);
+        g_cmdEvent = nullptr;
+    }
+    if (g_cmdView)
+    {
+        UnmapViewOfFile(g_cmdView);
+        g_cmdView = nullptr;
+    }
+    if (g_cmdMapping)
+    {
+        CloseHandle(g_cmdMapping);
+        g_cmdMapping = nullptr;
+    }
+    if (g_cmdOwnerMutex)
+    {
+        CloseHandle(g_cmdOwnerMutex);
+        g_cmdOwnerMutex = nullptr;
+    }
     if (g_shmView)
     {
         UnmapViewOfFile(g_shmView);
@@ -914,6 +1269,8 @@ static void CleanupResourcesLocked()
         CloseHandle(g_ownerMutex);
         g_ownerMutex = nullptr;
     }
+    g_ownsLatency = false;
+    g_ownsCmd = false;
 }
 
 } // namespace
@@ -926,62 +1283,145 @@ bool StartLatencyPartyCollector()
     }
 
     const DWORD pid = GetCurrentProcessId();
+    g_ownsLatency = false;
+    g_ownsCmd = false;
 
+    // 1) Try to claim latency collector ownership for this PID.
     wchar_t mutexName[96]{};
     swprintf_s(mutexName, L"Local\\GBFR_PatchCore_LatencyOwner_v1_%lu", static_cast<unsigned long>(pid));
     HANDLE ownerMutex = CreateMutexW(nullptr, FALSE, mutexName);
-    if (!ownerMutex)
+    if (ownerMutex)
     {
-        InterlockedExchange(&g_started, 0);
-        return false;
+        if (GetLastError() == ERROR_ALREADY_EXISTS)
+        {
+            CloseHandle(ownerMutex);
+        }
+        else
+        {
+            g_ownerMutex = ownerMutex;
+            g_ownsLatency = true;
+        }
     }
-    if (GetLastError() == ERROR_ALREADY_EXISTS)
+
+    // 2) Independently try to claim Party command channel ownership for this PID.
+    //    This ensures upgrading patch_core.dll into an already-running game process
+    //    still brings up the kick command channel even if an older DLL owns latency shm.
+    wchar_t cmdMutexName[96]{};
+    swprintf_s(cmdMutexName, L"Local\\GBFR_PatchCore_PartyCmdOwner_v1_%lu", static_cast<unsigned long>(pid));
+    HANDLE cmdOwnerMutex = CreateMutexW(nullptr, FALSE, cmdMutexName);
+    if (cmdOwnerMutex)
     {
-        // Another injected patch_core_<ts>.dll instance in this process already owns the collector.
-        CloseHandle(ownerMutex);
+        if (GetLastError() == ERROR_ALREADY_EXISTS)
+        {
+            CloseHandle(cmdOwnerMutex);
+        }
+        else
+        {
+            g_cmdOwnerMutex = cmdOwnerMutex;
+            g_ownsCmd = true;
+        }
+    }
+
+    if (!g_ownsLatency && !g_ownsCmd)
+    {
+        // Another up-to-date patch_core.dll instance in this process already owns both channels.
         return true;
     }
-    g_ownerMutex = ownerMutex;
 
-    wchar_t mappingName[96]{};
-    swprintf_s(mappingName, L"Local\\GBFR_PatchCore_Latency_v1_%lu", static_cast<unsigned long>(pid));
-    g_shmMapping = CreateFileMappingW(
-        INVALID_HANDLE_VALUE,
-        nullptr,
-        PAGE_READWRITE,
-        0,
-        static_cast<DWORD>(sizeof(LatencyPartyShmV1)),
-        mappingName);
-    if (!g_shmMapping)
+    if (g_ownsLatency)
     {
-        CleanupResourcesLocked();
-        InterlockedExchange(&g_started, 0);
-        return false;
+        wchar_t mappingName[96]{};
+        swprintf_s(mappingName, L"Local\\GBFR_PatchCore_Latency_v1_%lu", static_cast<unsigned long>(pid));
+        g_shmMapping = CreateFileMappingW(
+            INVALID_HANDLE_VALUE,
+            nullptr,
+            PAGE_READWRITE,
+            0,
+            static_cast<DWORD>(sizeof(LatencyPartyShmV1)),
+            mappingName);
+        if (!g_shmMapping)
+        {
+            CleanupResourcesLocked();
+            InterlockedExchange(&g_started, 0);
+            return false;
+        }
+
+        g_shmView = reinterpret_cast<LatencyPartyShmV1*>(
+            MapViewOfFile(g_shmMapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(LatencyPartyShmV1)));
+        if (!g_shmView)
+        {
+            CleanupResourcesLocked();
+            InterlockedExchange(&g_started, 0);
+            return false;
+        }
+
+        // Preserve monotonicity if the mapping persisted across an earlier collector instance.
+        const uint32_t existingSeq = g_shmView->seq;
+        g_writeSeq = (existingSeq & 1u) ? (existingSeq + 1u) : existingSeq;
+
+        // Publish an initial alive header immediately so Go detects readiness without delay.
+        LatencyPartyShmV1 initial{};
+        initial.magic = kLatencyShmMagic;
+        initial.version = kLatencyShmVersion;
+        initial.struct_size = static_cast<uint32_t>(sizeof(LatencyPartyShmV1));
+        initial.updated_tick_ms = GetTickCount64();
+        initial.pid = pid;
+        initial.flags = kLatencyFlagCollectorAlive;
+        initial.relay_rtt_ms = -1;
+        PublishSnapshot(initial);
     }
 
-    g_shmView = reinterpret_cast<LatencyPartyShmV1*>(
-        MapViewOfFile(g_shmMapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(LatencyPartyShmV1)));
-    if (!g_shmView)
+    if (g_ownsCmd)
     {
-        CleanupResourcesLocked();
-        InterlockedExchange(&g_started, 0);
-        return false;
+        wchar_t cmdMappingName[96]{};
+        swprintf_s(cmdMappingName, L"Local\\GBFR_PatchCore_PartyCmd_v1_%lu", static_cast<unsigned long>(pid));
+        g_cmdMapping = CreateFileMappingW(
+            INVALID_HANDLE_VALUE,
+            nullptr,
+            PAGE_READWRITE,
+            0,
+            static_cast<DWORD>(sizeof(LatencyPartyCmdShmV1)),
+            cmdMappingName);
+        if (g_cmdMapping)
+        {
+            g_cmdView = reinterpret_cast<LatencyPartyCmdShmV1*>(
+                MapViewOfFile(g_cmdMapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(LatencyPartyCmdShmV1)));
+        }
+        if (!g_cmdView)
+        {
+            if (g_cmdMapping)
+            {
+                CloseHandle(g_cmdMapping);
+                g_cmdMapping = nullptr;
+            }
+            if (g_cmdOwnerMutex)
+            {
+                CloseHandle(g_cmdOwnerMutex);
+                g_cmdOwnerMutex = nullptr;
+            }
+            g_ownsCmd = false;
+            if (!g_ownsLatency)
+            {
+                CleanupResourcesLocked();
+                InterlockedExchange(&g_started, 0);
+                return false;
+            }
+        }
+        else
+        {
+            memset(g_cmdView, 0, sizeof(LatencyPartyCmdShmV1));
+            g_cmdView->magic = kPartyCmdShmMagic;
+            g_cmdView->version = kPartyCmdShmVersion;
+            g_cmdView->struct_size = static_cast<uint32_t>(sizeof(LatencyPartyCmdShmV1));
+            g_cmdView->pid = pid;
+            MemoryBarrier();
+            InterlockedExchange(reinterpret_cast<volatile LONG*>(&g_cmdView->ready), 1);
+
+            wchar_t cmdEventName[96]{};
+            swprintf_s(cmdEventName, L"Local\\GBFR_PatchCore_PartyCmdEvt_v1_%lu", static_cast<unsigned long>(pid));
+            g_cmdEvent = CreateEventW(nullptr, FALSE, FALSE, cmdEventName);
+        }
     }
-
-    // Preserve monotonicity if the mapping persisted across an earlier collector instance.
-    const uint32_t existingSeq = g_shmView->seq;
-    g_writeSeq = (existingSeq & 1u) ? (existingSeq + 1u) : existingSeq;
-
-    // Publish an initial alive header immediately so Go detects readiness without delay.
-    LatencyPartyShmV1 initial{};
-    initial.magic = kLatencyShmMagic;
-    initial.version = kLatencyShmVersion;
-    initial.struct_size = static_cast<uint32_t>(sizeof(LatencyPartyShmV1));
-    initial.updated_tick_ms = GetTickCount64();
-    initial.pid = pid;
-    initial.flags = kLatencyFlagCollectorAlive;
-    initial.relay_rtt_ms = -1;
-    PublishSnapshot(initial);
 
     g_stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!g_stopEvent)
@@ -1016,6 +1456,10 @@ void StopLatencyPartyCollector(bool processTerminating)
         return;
     }
 
+    if (g_cmdView && g_ownsCmd)
+    {
+        InterlockedExchange(reinterpret_cast<volatile LONG*>(&g_cmdView->ready), 0);
+    }
     if (g_stopEvent)
     {
         SetEvent(g_stopEvent);
@@ -1024,7 +1468,7 @@ void StopLatencyPartyCollector(bool processTerminating)
     {
         WaitForSingleObject(g_workerThread, 1500);
     }
-    if (g_shmView)
+    if (g_shmView && g_ownsLatency)
     {
         // Mark collector stopped in shared memory before unmapping.
         LatencyPartyShmV1 stopped{};

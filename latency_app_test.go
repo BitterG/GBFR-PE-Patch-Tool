@@ -1278,3 +1278,120 @@ func TestSelectLatencyPartySourcePriorityAndFallback(t *testing.T) {
 		t.Fatalf("disconnected status mismatch: src=%q err=%q", src, errMsg)
 	}
 }
+
+func TestValidateLatencyKickRequestPermissionsAndTargets(t *testing.T) {
+	hostSnap := LatencySnapshot{
+		OK:          true,
+		InParty:     true,
+		LocalIsHost: true,
+		Players: []LatencyPeer{
+			{EntityID: "AAAA1111BBBB2222", UniqueID: 1, Slot: 0, Local: true, Leader: true},
+			{EntityID: "CCCC3333DDDD4444", UniqueID: 2, Slot: 1, Local: false, Leader: false},
+		},
+	}
+	hostMem := latencyMemorySnapshot{
+		LobbyMembers: []latencyMemLobbyMember{
+			{EntityID: "AAAA1111BBBB2222", Slot: 0, IsLocal: true, IsOwner: true},
+			{EntityID: "CCCC3333DDDD4444", Slot: 1, IsLocal: false, IsOwner: false},
+		},
+	}
+
+	// 1. 房主踢出远端队友应通过校验。
+	ent, slot, uid, err := validateLatencyKickRequest(hostSnap, hostMem, "cccc3333dddd4444", -1, 0)
+	if err != nil {
+		t.Fatalf("host kicking remote peer should succeed, got err=%v", err)
+	}
+	if ent != "CCCC3333DDDD4444" || slot != 1 || uid != 2 {
+		t.Fatalf("unexpected resolved target: ent=%q slot=%d uid=%d", ent, slot, uid)
+	}
+
+	// 2. 不能踢出自己。
+	if _, _, _, err := validateLatencyKickRequest(hostSnap, hostMem, "AAAA1111BBBB2222", 0, 1); err == nil {
+		t.Fatalf("kicking self must fail")
+	}
+
+	// 3. 非房主（即使快照里 LocalIsHost 误标）在 LobbyPlayFab 显示非房主时必须拒绝。
+	nonHostMem := latencyMemorySnapshot{
+		LobbyMembers: []latencyMemLobbyMember{
+			{EntityID: "AAAA1111BBBB2222", Slot: 0, IsLocal: true, IsOwner: false},
+			{EntityID: "CCCC3333DDDD4444", Slot: 1, IsLocal: false, IsOwner: true},
+		},
+	}
+	if _, _, _, err := validateLatencyKickRequest(hostSnap, nonHostMem, "CCCC3333DDDD4444", 1, 2); err == nil {
+		t.Fatalf("non-host must not be allowed to kick")
+	}
+
+	// 4. 非房主快照直接拒绝。
+	clientSnap := hostSnap
+	clientSnap.LocalIsHost = false
+	if _, _, _, err := validateLatencyKickRequest(clientSnap, latencyMemorySnapshot{}, "CCCC3333DDDD4444", 1, 2); err == nil {
+		t.Fatalf("non-host snapshot must fail")
+	}
+
+	// 5. 未在房内拒绝。
+	offlineSnap := hostSnap
+	offlineSnap.InParty = false
+	if _, _, _, err := validateLatencyKickRequest(offlineSnap, hostMem, "CCCC3333DDDD4444", 1, 2); err == nil {
+		t.Fatalf("not-in-party snapshot must fail")
+	}
+
+	// 6. 不存在的目标拒绝。
+	if _, _, _, err := validateLatencyKickRequest(hostSnap, hostMem, "FFFF999900001111", 2, 9); err == nil {
+		t.Fatalf("unknown target must fail")
+	}
+}
+
+func TestPartyCmdShmHeaderAndResultErrors(t *testing.T) {
+	buf := make([]byte, partyCmdShmSize)
+	binary.LittleEndian.PutUint32(buf[0:4], partyCmdShmMagic)
+	binary.LittleEndian.PutUint32(buf[4:8], partyCmdShmVersion)
+	binary.LittleEndian.PutUint32(buf[8:12], partyCmdShmSize)
+	binary.LittleEndian.PutUint32(buf[12:16], 4321)
+	binary.LittleEndian.PutUint32(buf[16:20], 1)
+
+	if err := validatePartyCmdHeader(buf, 4321); err != nil {
+		t.Fatalf("valid header failed: %v", err)
+	}
+	if err := validatePartyCmdHeader(buf, 9999); err == nil {
+		t.Fatalf("mismatched PID should fail")
+	}
+	binary.LittleEndian.PutUint32(buf[16:20], 0)
+	if err := validatePartyCmdHeader(buf, 4321); err == nil {
+		t.Fatalf("ready=0 should fail")
+	}
+
+	if err := partyCmdResultError(partyCmdResultOk, 0); err != nil {
+		t.Fatalf("resultOk should return nil, got %v", err)
+	}
+	if err := partyCmdResultError(partyCmdResultTargetEpNotFound, 0); err == nil {
+		t.Fatalf("targetEpNotFound should return error")
+	}
+	if err := partyCmdResultError(partyCmdResultSendFailed, 0x1234); err == nil {
+		t.Fatalf("sendFailed should return error")
+	}
+}
+
+func TestBuildLatencySnapshotSetsLocalIsHost(t *testing.T) {
+	party := latencyTestParty()
+	memHost := latencyMemorySnapshot{
+		LobbyMembers: []latencyMemLobbyMember{
+			{EntityID: "F7636E318D366FF4", Slot: 0, JoinSeq: 1, Platform: "Steam", PlatformName: "苦瓜", IsLocal: true, IsOwner: true},
+			{EntityID: "86F865409655059B", Slot: 1, JoinSeq: 2, Platform: "PS5", PlatformName: "Ally", IsLocal: false, IsOwner: false},
+		},
+	}
+	snapHost := buildLatencySnapshotWithMemory("", party, latencyBridgeHealth{}, latencyTestLocalAccount, memHost)
+	if !snapHost.LocalIsHost {
+		t.Fatalf("expected LocalIsHost=true when local lobby member is owner")
+	}
+
+	memClient := latencyMemorySnapshot{
+		LobbyMembers: []latencyMemLobbyMember{
+			{EntityID: "86F865409655059B", Slot: 0, JoinSeq: 1, Platform: "PS5", PlatformName: "Host", IsLocal: false, IsOwner: true},
+			{EntityID: "F7636E318D366FF4", Slot: 1, JoinSeq: 2, Platform: "Steam", PlatformName: "苦瓜", IsLocal: true, IsOwner: false},
+		},
+	}
+	snapClient := buildLatencySnapshotWithMemory("", party, latencyBridgeHealth{}, latencyTestLocalAccount, memClient)
+	if snapClient.LocalIsHost {
+		t.Fatalf("expected LocalIsHost=false when remote lobby member is owner")
+	}
+}

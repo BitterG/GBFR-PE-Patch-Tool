@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   LatencySnapshot,
+  LatencyKickPlayer,
   LatencyOverlaySetEnabled,
   LatencyOverlaySetScale,
   LatencyOverlaySetOpacity,
@@ -25,6 +26,7 @@ const snapshot = ref({
   connectionState: '',
   hostName: '',
   hostPlatform: '',
+  localIsHost: false,
   playerCount: 0,
   slotCount: 0,
   players: [],
@@ -43,8 +45,11 @@ const peerDebug = ref([])
 const slotDebug = ref({ raw: '', slot: {} })
 const message = ref('')
 const messageType = ref('')
+const confirmKickKey = ref('')
+const kickingKey = ref('')
 
 let pollTimer = null
+let confirmKickTimer = null
 
 const players = computed(() => snapshot.value.players || [])
 const members = computed(() => snapshot.value.members || [])
@@ -64,6 +69,7 @@ const dataSourceText = computed(() => {
   return t('latency.bridge.sourceNone')
 })
 const inParty = computed(() => snapshot.value.ok && snapshot.value.inParty)
+const localIsHost = computed(() => Boolean(snapshot.value.localIsHost))
 const relayText = computed(() => {
   const rtt = snapshot.value.relayRttMs
   if (!inParty.value || rtt < 0) return t('latency.relay.unknown')
@@ -279,11 +285,59 @@ onMounted(() => {
   ])
 })
 
+function canKickPlayer(player) {
+  if (!inParty.value || !localIsHost.value) return false
+  if (!player || player.local || player.leader) return false
+  return Boolean((player.entityId && player.entityId.trim()) || player.uniqueId)
+}
+
+function clearKickConfirm() {
+  confirmKickKey.value = ''
+  if (confirmKickTimer) {
+    clearTimeout(confirmKickTimer)
+    confirmKickTimer = null
+  }
+}
+
+async function handleKickClick(player, index) {
+  if (!canKickPlayer(player) || kickingKey.value) return
+  const key = playerRowKey(player, index)
+  if (confirmKickKey.value !== key) {
+    clearKickConfirm()
+    confirmKickKey.value = key
+    confirmKickTimer = setTimeout(() => {
+      if (confirmKickKey.value === key) {
+        confirmKickKey.value = ''
+      }
+      confirmKickTimer = null
+    }, 3500)
+    return
+  }
+
+  clearKickConfirm()
+  kickingKey.value = key
+  try {
+    await LatencyKickPlayer(
+      (player.entityId || '').trim(),
+      typeof player.slot === 'number' ? player.slot : -1,
+      Number(player.uniqueId || 0),
+    )
+    showMessage(t('latency.kick.sent', { name: displayName(player) }), 'success')
+    refresh()
+    setTimeout(() => refresh(), 900)
+  } catch (error) {
+    showMessage(t('latency.kick.failed', { error: String(error) }), 'error')
+  } finally {
+    kickingKey.value = ''
+  }
+}
+
 onUnmounted(() => {
   if (pollTimer) {
     clearInterval(pollTimer)
     pollTimer = null
   }
+  clearKickConfirm()
 })
 </script>
 
@@ -344,6 +398,7 @@ onUnmounted(() => {
             <th class="col-rtt">{{ t('latency.table.rtt') }}</th>
             <th class="col-route">{{ t('latency.table.route') }}</th>
             <th class="col-state">{{ t('latency.table.state') }}</th>
+            <th class="col-action">{{ t('latency.table.action') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -370,12 +425,34 @@ onUnmounted(() => {
               </span>
             </td>
             <td class="col-state">{{ formatState(player.state) }}</td>
+            <td class="col-action">
+              <button
+                v-if="canKickPlayer(player)"
+                class="kick-btn"
+                :class="{ 'kick-confirm': confirmKickKey === playerRowKey(player, index) }"
+                :disabled="Boolean(kickingKey)"
+                :title="t('latency.kick.tooltip')"
+                @click="handleKickClick(player, index)"
+              >
+                {{
+                  kickingKey === playerRowKey(player, index)
+                    ? t('latency.kick.kicking')
+                    : confirmKickKey === playerRowKey(player, index)
+                      ? t('latency.kick.confirm')
+                      : t('latency.kick.button')
+                }}
+              </button>
+              <span v-else class="action-none">—</span>
+            </td>
           </tr>
           <tr v-if="players.length === 0">
-            <td colspan="5" class="empty-row">{{ snapshot.error || t('latency.table.empty') }}</td>
+            <td colspan="6" class="empty-row">{{ snapshot.error || t('latency.table.empty') }}</td>
           </tr>
         </tbody>
       </table>
+      <p v-if="inParty" class="panel-hint">
+        {{ localIsHost ? t('latency.kick.hostHint') : t('latency.kick.nonHostHint') }}
+      </p>
       <p v-if="unresolvedNames > 0" class="panel-hint warn">
         {{ t('latency.table.nameFallback', { count: unresolvedNames }) }}
       </p>
@@ -609,7 +686,35 @@ onUnmounted(() => {
 .latency-table .col-slot { width: 48px; text-align: center; color: rgba(255, 255, 255, 0.45); font-variant-numeric: tabular-nums; }
 .latency-table .col-rtt { width: 104px; text-align: right; font-variant-numeric: tabular-nums; }
 .latency-table .col-route { width: 84px; }
-.latency-table .col-state { width: 120px; color: rgba(255, 255, 255, 0.42); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.latency-table .col-state { width: 110px; color: rgba(255, 255, 255, 0.42); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.latency-table .col-action { width: 92px; text-align: right; }
+.action-none { color: rgba(255, 255, 255, 0.25); }
+.kick-btn {
+  padding: 3px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  background: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.kick-btn:not(:disabled):hover {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #fecaca;
+}
+.kick-btn.kick-confirm {
+  background: rgba(239, 68, 68, 0.3);
+  border-color: #f87171;
+  color: #fff;
+}
+.kick-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .name-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .player-name { color: #e6f0fa; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-name.name-muted { color: rgba(255, 255, 255, 0.35); }

@@ -28,11 +28,31 @@ const (
 	latencyShmStaleMs      = uint64(5000)
 	latencyInjectCooldown  = 5 * time.Second
 	latencyInjectWaitTotal = 1500 * time.Millisecond
+
+	partyCmdShmMagic        = uint32(0x444D4347) // "GCMD" LE
+	partyCmdShmVersion      = uint32(1)
+	partyCmdShmSize         = 116
+	partyCmdOpKickPeer      = uint32(1)
+	partyCmdWaitTimeout     = 3 * time.Second
+	partyCmdEventModifyPerm = uint32(0x0002) // EVENT_MODIFY_STATE
+
+	partyCmdResultOk                = int32(0)
+	partyCmdResultInvalidRequest    = int32(-1)
+	partyCmdResultPartyNotReady     = int32(-2)
+	partyCmdResultNotInNetwork      = int32(-3)
+	partyCmdResultLocalEpNotFound   = int32(-4)
+	partyCmdResultTargetEpNotFound  = int32(-5)
+	partyCmdResultSendExportMissing = int32(-6)
+	partyCmdResultSendFailed        = int32(-7)
+	partyCmdResultException         = int32(-8)
+	partyCmdResultUnsupportedOp     = int32(-9)
 )
 
 var (
 	procOpenFileMappingW = modKernel32.NewProc("OpenFileMappingW")
 	procGetTickCount64   = modKernel32.NewProc("GetTickCount64")
+	procOpenEventW       = modKernel32.NewProc("OpenEventW")
+	procSetEvent         = modKernel32.NewProc("SetEvent")
 )
 
 type latencyPartyShmMeta struct {
@@ -204,6 +224,7 @@ func openLatencyPartyShm(pid uint32) (windows.Handle, uintptr, error) {
 
 type latencyPartyClient struct {
 	mu            sync.Mutex
+	cmdMu         sync.Mutex
 	pid           uint32
 	mapping       windows.Handle
 	view          uintptr
@@ -322,4 +343,177 @@ func injectLatencyPartyDLL(pid uint32) error {
 		return fmt.Errorf("注入内置延迟采集模块失败（请尝试以管理员身份运行本工具）: %v", err)
 	}
 	return nil
+}
+
+func partyCmdShmNameForPID(pid uint32) string {
+	return fmt.Sprintf("Local\\GBFR_PatchCore_PartyCmd_v1_%d", pid)
+}
+
+func partyCmdEventNameForPID(pid uint32) string {
+	return fmt.Sprintf("Local\\GBFR_PatchCore_PartyCmdEvt_v1_%d", pid)
+}
+
+func validatePartyCmdHeader(buf []byte, expectedPID uint32) error {
+	if len(buf) < partyCmdShmSize {
+		return fmt.Errorf("kick command shm too small: %d", len(buf))
+	}
+	magic := binary.LittleEndian.Uint32(buf[0:4])
+	version := binary.LittleEndian.Uint32(buf[4:8])
+	structSize := binary.LittleEndian.Uint32(buf[8:12])
+	pid := binary.LittleEndian.Uint32(buf[12:16])
+	ready := binary.LittleEndian.Uint32(buf[16:20])
+	if magic != partyCmdShmMagic || version != partyCmdShmVersion || structSize != partyCmdShmSize {
+		return fmt.Errorf("invalid kick cmd shm header magic=0x%X ver=%d size=%d", magic, version, structSize)
+	}
+	if expectedPID != 0 && pid != 0 && pid != expectedPID {
+		return fmt.Errorf("kick cmd shm pid mismatch: got %d want %d", pid, expectedPID)
+	}
+	if ready == 0 {
+		return fmt.Errorf("踢出通道尚未就绪，请稍后重试")
+	}
+	return nil
+}
+
+func partyCmdResultError(code int32, partyErr uint32) error {
+	switch code {
+	case partyCmdResultOk:
+		return nil
+	case partyCmdResultInvalidRequest:
+		return fmt.Errorf("踢出参数无效（缺少目标玩家标识）")
+	case partyCmdResultPartyNotReady:
+		return fmt.Errorf("游戏联机模块 PartyWin 尚未就绪")
+	case partyCmdResultNotInNetwork:
+		return fmt.Errorf("当前未处于活跃的联机网络中")
+	case partyCmdResultLocalEpNotFound:
+		return fmt.Errorf("未找到本机联机端点，请稍后重试")
+	case partyCmdResultTargetEpNotFound:
+		return fmt.Errorf("未找到目标玩家的联机连接（可能已离房或仍在握手中）")
+	case partyCmdResultSendExportMissing:
+		return fmt.Errorf("PartyWin.dll 缺少消息发送接口，无法执行踢出")
+	case partyCmdResultSendFailed:
+		return fmt.Errorf("发送踢出指令失败（PartyError=0x%X）", partyErr)
+	case partyCmdResultException:
+		return fmt.Errorf("执行踢出指令时发生异常（0x%X）", partyErr)
+	case partyCmdResultUnsupportedOp:
+		return fmt.Errorf("游戏内已加载旧版模块不支持该踢出指令，请重启游戏后重试")
+	default:
+		return fmt.Errorf("踢出失败（code=%d, partyErr=0x%X）", code, partyErr)
+	}
+}
+
+func openPartyCmdShm(pid uint32) (windows.Handle, uintptr, error) {
+	name, err := windows.UTF16PtrFromString(partyCmdShmNameForPID(pid))
+	if err != nil {
+		return 0, 0, err
+	}
+	const access = windows.FILE_MAP_READ | windows.FILE_MAP_WRITE
+	r1, _, callErr := procOpenFileMappingW.Call(uintptr(access), 0, uintptr(unsafe.Pointer(name)))
+	if r1 == 0 {
+		return 0, 0, callErr
+	}
+	mapping := windows.Handle(r1)
+	view, err := windows.MapViewOfFile(mapping, access, 0, 0, partyCmdShmSize)
+	if err != nil {
+		_ = windows.CloseHandle(mapping)
+		return 0, 0, err
+	}
+	return mapping, view, nil
+}
+
+func signalPartyCmdEvent(pid uint32) {
+	name, err := windows.UTF16PtrFromString(partyCmdEventNameForPID(pid))
+	if err != nil {
+		return
+	}
+	r1, _, _ := procOpenEventW.Call(uintptr(partyCmdEventModifyPerm), 0, uintptr(unsafe.Pointer(name)))
+	if r1 == 0 {
+		return
+	}
+	h := windows.Handle(r1)
+	_, _, _ = procSetEvent.Call(uintptr(h))
+	_ = windows.CloseHandle(h)
+}
+
+// kickPeer 通过 patch_core.dll 的 Party 命令通道向目标端点发送房主踢出包（0x57）。
+func (c *latencyPartyClient) kickPeer(entityID string, slot int, uniqueID uint32) error {
+	pid, err := findProcessByName(gameExeName)
+	if err != nil {
+		return fmt.Errorf("未检测到游戏进程，请先启动游戏")
+	}
+
+	c.cmdMu.Lock()
+	defer c.cmdMu.Unlock()
+
+	mapping, view, err := openPartyCmdShm(pid)
+	if err != nil {
+		if injErr := injectLatencyPartyDLL(pid); injErr != nil {
+			return injErr
+		}
+		deadline := time.Now().Add(latencyInjectWaitTotal)
+		for time.Now().Before(deadline) {
+			mapping, view, err = openPartyCmdShm(pid)
+			if err == nil {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if err != nil {
+			return fmt.Errorf("无法打开游戏内踢出通道（如刚更新工具，请尝试重启游戏）: %v", err)
+		}
+	}
+	defer func() {
+		_ = windows.UnmapViewOfFile(view)
+		_ = windows.CloseHandle(mapping)
+	}()
+
+	buf := unsafe.Slice((*byte)(unsafe.Pointer(view)), partyCmdShmSize)
+	if err := validatePartyCmdHeader(buf, pid); err != nil {
+		return err
+	}
+
+	reqSeqPtr := (*uint32)(unsafe.Pointer(view + 20))
+	doneSeqPtr := (*uint32)(unsafe.Pointer(view + 24))
+	resultPtr := (*int32)(unsafe.Pointer(view + 28))
+
+	curReq := atomic.LoadUint32(reqSeqPtr)
+	curDone := atomic.LoadUint32(doneSeqPtr)
+	nextSeq := curReq
+	if curDone > nextSeq {
+		nextSeq = curDone
+	}
+	nextSeq++
+	if nextSeq == 0 {
+		nextSeq = 1
+	}
+
+	binary.LittleEndian.PutUint32(buf[32:36], 0)
+	binary.LittleEndian.PutUint32(buf[36:40], partyCmdOpKickPeer)
+	binary.LittleEndian.PutUint32(buf[40:44], uint32(int32(slot)))
+	// 对局内槽位压缩后可能与大厅槽位不同；包仅单播发给目标端点，且非匹配槽位会直接忽略，
+	// 因此启用 send_all_slots=1 优先发目标槽位并补齐 0..3，确保大厅与对局内均可命中。
+	binary.LittleEndian.PutUint32(buf[44:48], 1)
+	binary.LittleEndian.PutUint32(buf[48:52], uniqueID)
+
+	for i := 52; i < partyCmdShmSize; i++ {
+		buf[i] = 0
+	}
+	cleanEntity := strings.TrimSpace(entityID)
+	if len(cleanEntity) > 63 {
+		cleanEntity = cleanEntity[:63]
+	}
+	copy(buf[52:52+len(cleanEntity)], cleanEntity)
+
+	atomic.StoreUint32(reqSeqPtr, nextSeq)
+	signalPartyCmdEvent(pid)
+
+	deadline := time.Now().Add(partyCmdWaitTimeout)
+	for time.Now().Before(deadline) {
+		if atomic.LoadUint32(doneSeqPtr) == nextSeq {
+			resCode := atomic.LoadInt32(resultPtr)
+			partyErr := binary.LittleEndian.Uint32(buf[32:36])
+			return partyCmdResultError(resCode, partyErr)
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	return fmt.Errorf("等待游戏响应踢出指令超时，请稍后重试")
 }
