@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { translate as t } from '../i18n'
-import { SigilMemoryEnable, SigilMemoryGetOptions, SigilMemoryGetStatus, SigilMemoryUpdate, SelectLogsSigilLoadouts } from '../../wailsjs/go/main/App'
+import { SigilMemoryEnable, SigilMemoryGetOptions, SigilMemoryGetStatus, SigilMemoryUpdate, SelectLogsSigilLoadouts, SelectSigilLoadoutJSON } from '../../wailsjs/go/main/App'
 
 const emit = defineEmits(['status'])
 const MAX_ENTRIES = 12
@@ -12,7 +12,6 @@ const options = reactive({ sigils: [], traits: [] })
 const entries = ref([])
 const mode = ref('idle')
 const busy = ref(false)
-const fileInput = ref(null)
 const writeIndex = ref(0)
 const exportVersion = ref('')
 const exportComment = ref('')
@@ -223,13 +222,12 @@ function exportJSON() {
   URL.revokeObjectURL(url)
 }
 
-function chooseImport() { fileInput.value?.click() }
-async function importJSON(event) {
-  const file = event.target.files?.[0]
-  event.target.value = ''
-  if (!file || mode.value !== 'idle') return
+async function importJSON() {
+  if (mode.value !== 'idle') return
   try {
-    const data = JSON.parse(await file.text())
+    const raw = await SelectSigilLoadoutJSON()
+    if (!raw) return
+    const data = JSON.parse(raw)
     const complete = validCompleteLoadout(data)
     const sourceEntries = complete
       ? data.sigils.map(item => ({ sigilHash: parseInt(item.hash, 16), sigilLevel: item.level, primaryTraitHash: parseInt(item.primaryTraitHash, 16), primaryTraitLevel: item.primaryTraitLevel, secondaryTraitHash: parseInt(item.secondaryTraitHash || '0', 16), secondaryTraitLevel: item.secondaryTraitLevel || 0 }))
@@ -287,10 +285,9 @@ onBeforeUnmount(stop)
         <button class="btn btn-write" :disabled="mode !== 'idle' || !entries.length" @click="startWrite">{{ t('sigil.loadout.startWriting') }}</button>
         <button class="btn" :disabled="mode === 'idle'" @click="stop">{{ t('sigil.loadout.stop') }}</button>
         <button class="btn" :disabled="mode !== 'idle' || !entries.length" @click="exportJSON">{{ t('sigil.loadout.export') }}</button>
-        <button class="btn" :disabled="mode !== 'idle'" @click="chooseImport">{{ t('sigil.loadout.import') }}</button>
+        <button class="btn" :disabled="mode !== 'idle'" @click="importJSON">{{ t('sigil.loadout.import') }}</button>
         <button class="btn btn-logs" :disabled="mode !== 'idle'" @click="importLogs">{{ t('sigil.loadout.importLogs') }}</button>
         <button class="btn btn-danger" :disabled="mode !== 'idle' || !entries.length" @click="clearEntries">{{ t('sigil.common.clear') }}</button>
-        <input ref="fileInput" class="file-input" type="file" accept="application/json,.json" @change="importJSON" />
       </div>
       <div v-if="logsLoadouts.length" class="logs-picker">
         <label>
@@ -354,7 +351,6 @@ onBeforeUnmount(stop)
 .btn-write { border-color:rgba(74,222,128,.35); color:#4ade80; background:rgba(74,222,128,.1); }
 .btn-logs { border-color:rgba(251,191,36,.35); color:#fbbf24; background:rgba(251,191,36,.08); }
 .btn-danger { border-color:rgba(248,113,113,.35); color:#f87171; background:rgba(248,113,113,.08); }
-.file-input { display:none; }
 .logs-picker { margin-top:12px; }
 .logs-picker label { display:flex; flex-direction:column; gap:5px; color:rgba(255,255,255,.48); font-size:.7rem; }
 .logs-picker select { box-sizing:border-box; width:100%; padding:7px 9px; border:1px solid rgba(255,255,255,.13); border-radius:6px; background:#2a2a2a; color:rgba(255,255,255,.85); font:inherit; font-size:.75rem; outline:none; }

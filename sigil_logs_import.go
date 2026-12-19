@@ -11,7 +11,10 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const maxSigilLoadoutEntries = 12
+const (
+	maxSigilLoadoutEntries   = 12
+	maxSigilLoadoutJSONBytes = 16 * 1024 * 1024
+)
 
 // LogsSigilLoadout retains the existing sigil-restoration payload and additionally
 // exposes a portable complete loadout draft when the log contains those fields.
@@ -124,6 +127,40 @@ func (a *App) SelectLogsSigilLoadouts() ([]LogsSigilLoadoutImport, error) {
 		return nil, err
 	}
 	return readLogsSigilLoadoutsJSON(path)
+}
+
+// SelectSigilLoadoutJSON opens a native file dialog for a sigil or complete
+// loadout JSON file and returns its UTF-8 text (empty string if cancelled).
+func (a *App) SelectSigilLoadoutJSON() (string, error) {
+	if a.ctx == nil {
+		return "", fmt.Errorf("Wails 上下文未初始化")
+	}
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "选择因子或完整配装 JSON",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "JSON 文件 (*.json)", Pattern: "*.json"},
+			{DisplayName: "所有文件 (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil || path == "" {
+		return "", err
+	}
+	return readSigilLoadoutJSON(path)
+}
+
+func readSigilLoadoutJSON(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("读取配装 JSON 失败: %w", err)
+	}
+	if info.Size() > maxSigilLoadoutJSONBytes {
+		return "", fmt.Errorf("配装 JSON 文件过大（超过 %d MB）", maxSigilLoadoutJSONBytes/(1024*1024))
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("读取配装 JSON 失败: %w", err)
+	}
+	return strings.TrimPrefix(string(raw), "\uFEFF"), nil
 }
 
 // readLogsSigilLoadoutsJSON reads a GBFR Logs JSON export from disk.

@@ -211,3 +211,32 @@ func TestLogsUnknownMasteryEffectUIIDRemainsDisplayOnly(t *testing.T) {
 		t.Fatalf("Logs EffectUiId must remain display-only: %#v", loadout)
 	}
 }
+
+func TestReadSigilLoadoutJSONStripsBOMAndRejectsOversize(t *testing.T) {
+	dir := t.TempDir()
+	bomPath := filepath.Join(dir, "bom.json")
+	if err := os.WriteFile(bomPath, []byte("\uFEFF{\"format\":\"gbfr-loadout\"}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readSigilLoadoutJSON(bomPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != `{"format":"gbfr-loadout"}` {
+		t.Fatalf("got %q, want BOM stripped JSON", got)
+	}
+
+	bigPath := filepath.Join(dir, "big.json")
+	f, err := os.Create(bigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(maxSigilLoadoutJSONBytes + 1); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	f.Close()
+	if _, err := readSigilLoadoutJSON(bigPath); err == nil {
+		t.Fatal("expected oversize JSON to fail")
+	}
+}
