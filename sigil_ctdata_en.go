@@ -44,7 +44,7 @@ var ctHashToNameEN = map[uint32]string{
 	0x0DB316F8: "Glass Cannon V",
 	0x0DB62B78: "Life on the Line III+",
 	0x0DD30EC5: "Eternal Rage's Ethos",
-	0x0E24BE1B: "Veteran's Warpath",
+	0x0E42BE1B: "Veteran's Warpath",
 	0x0E3BE66C: "Combo Finisher DMG III+",
 	0x0E83606D: "Skilled Assault V",
 	0x0EA21045: "Berserker IV+",

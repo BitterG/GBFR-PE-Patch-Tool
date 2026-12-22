@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+
+	"gbfrPlayerInfoEdit/internal/backend"
 )
 
 type EquippedTrait struct {
@@ -26,8 +28,9 @@ type EquippedItem struct {
 }
 
 type EquipmentFile struct {
-	Revision string         `json:"revision"`
-	Items    []EquippedItem `json:"items"`
+	Revision string            `json:"revision"`
+	Items    []EquippedItem    `json:"items"`
+	Names    map[string]string `json:"names,omitempty"`
 }
 
 type equipmentKey struct {
@@ -164,7 +167,66 @@ func readEquipmentFile(path string, character uint32) (*SaveData, EquipmentFile,
 			})
 		}
 	}
+	result.Names = resolveEquipmentNames(result.Items)
 	return save, result, index, nil
+}
+
+func resolveEquipmentNames(items []EquippedItem) map[string]string {
+	if len(items) == 0 {
+		return nil
+	}
+	cat, _ := LoadCatalog()
+	wcat, _ := LoadWrightstoneCatalog()
+	zh := useChinese()
+	names := make(map[string]string)
+	put := func(hash uint32, name string) {
+		if hash == 0 || hash == EmptyHash || name == "" {
+			return
+		}
+		names[fmt.Sprintf("0x%08X", hash)] = name
+	}
+	for _, item := range items {
+		if item.Weapon != 0 {
+			if wcat != nil {
+				if stone := wcat.LookupWrightstoneByHash(item.Hash); stone != nil {
+					put(item.Hash, cnWrightstone(stone.DisplayName))
+				}
+			}
+			if _, ok := names[fmt.Sprintf("0x%08X", item.Hash)]; !ok {
+				if en := backend.LookupWrightstoneHashEN(item.Hash); en != "" {
+					put(item.Hash, cnWrightstone(en))
+				}
+			}
+			for _, tr := range item.Traits {
+				if wcat != nil {
+					if def := wcat.LookupTraitByHash(tr.Hash); def != nil {
+						put(tr.Hash, cnWrightstoneTrait(def.DisplayName))
+						continue
+					}
+				}
+				put(tr.Hash, backend.LookupRuntimeHashName(tr.Hash, zh))
+			}
+			continue
+		}
+		if cat != nil {
+			if sigil := cat.LookupSigilByHash(item.Hash); sigil != nil {
+				put(item.Hash, displaySigilName(sigil))
+			}
+		}
+		if _, ok := names[fmt.Sprintf("0x%08X", item.Hash)]; !ok {
+			put(item.Hash, backend.LookupRuntimeHashName(item.Hash, zh))
+		}
+		for _, tr := range item.Traits {
+			if cat != nil {
+				if def := cat.LookupTraitByHash(tr.Hash); def != nil {
+					put(tr.Hash, cnTrait(def.DisplayName))
+					continue
+				}
+			}
+			put(tr.Hash, backend.LookupRuntimeHashName(tr.Hash, zh))
+		}
+	}
+	return names
 }
 
 func (a *App) SigilEquipmentCharacters() map[string]string {

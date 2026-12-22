@@ -42,7 +42,7 @@ var ctHashToName = map[uint32]string{
 	0x0DB316F8: "刀上舞V",
 	0x0DB62B78: "奋不顾身III+",
 	0x0DD30EC5: "古今无双的强者",
-	0x0E24BE1B: "老兵的战气",
+	0x0E42BE1B: "老兵的战气",
 	0x0E3BE66C: "连击收招III+",
 	0x0E83606D: "能力伤害V",
 	0x0EA21045: "穷寇心IV+",

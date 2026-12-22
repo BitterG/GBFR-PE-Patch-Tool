@@ -344,6 +344,11 @@ func wrightstoneNameCN(def *WrightstoneDef, hash uint32) string {
 			return name
 		}
 	}
+	if en := wrightstoneRuntimeEN[hash]; en != "" {
+		if name, ok := wrightstoneCN[en]; ok {
+			return name
+		}
+	}
 	return fmt.Sprintf("未知武炼结晶 (%08X)", hash)
 }
 

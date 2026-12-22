@@ -42,7 +42,7 @@ var runtimeNameCN = map[uint32]string{
 	0x0DB316F8: "刀上舞V",
 	0x0DB62B78: "奋不顾身III+",
 	0x0DD30EC5: "古今无双的强者",
-	0x0E24BE1B: "老兵的战气",
+	0x0E42BE1B: "老兵的战气",
 	0x0E3BE66C: "连击收招III+",
 	0x0E83606D: "能力伤害V",
 	0x0EA21045: "穷寇心IV+",
@@ -1253,6 +1253,57 @@ var runtimeNameCN = map[uint32]string{
 	0xFF28D126: "弱化状态特效+",
 	0xFF2CBCD0: "匿踪V+",
 	0xFF4FD22D: "躲避仇火+",
+
+	// —— 存档校验补充（XXHash32Custom 确认 GEEN ID） ——
+	0x02C1D304: "躲避性能+",   // GEEN_063_16
+	0x04BD9F6B: "浪迹天涯V+",  // GEEN_325_14
+	0x05FE0351: "斯巴达+",    // GEEN_234_14
+	0x1E2EBC39: "追击V+",    // GEEN_151_16
+	0x33AC7F74: "匿踪V+",    // GEEN_077_34
+	0x40214C38: "天星之炼V+",  // GEEN_320_14
+	0x490F7304: "药水携带数V+", // GEEN_073_14
+	0x4AA48417: "万能药+",    // GEEN_156_24
+	0x688AB21C: "昏厥V+",    // GEEN_004_44
+	0x6EFCD286: "属性克制转换+", // GEEN_146_16
+	0x6FF3308A: "属性克制转换+", // GEEN_146_17
+	0x7009517B: "天星之止息V+", // GEEN_326_14
+	0x73E4C05E: "金刚V+",    // GEEN_166_14
+	0x7CE4D81C: "天星之界V+",  // GEEN_322_17
+	0x90822DB1: "追击V+",    // GEEN_151_17
+	0x98A07EE2: "豪胆V+",    // GEEN_045_14
+	0x99926EA8: "天星之煌V+",  // GEEN_321_14
+	0xAB70208C: "迅捷能力V+",  // GEEN_069_34
+	0xB1B79BE4: "天星之炼V+",  // GEEN_320_17
+	0xBB49C8F6: "豪胆V+",    // GEEN_045_34
+	0xE0294510: "追击V+",    // GEEN_151_15
+	0xEDD3770B: "激昂V+",    // GEEN_072_44
+	0xF1D8F754: "分歧V+",    // GEEN_327_14
+
+	// —— 词条哈希补充（data/traits.json） ——
+	0x15806DFC: "天司长的风雅",   // SKILL_172_01
+	0x1A2EF59E: "无态",      // SKILL_172_03
+	0x3D8153A1: "斯巴达",     // SKILL_234_00
+	0x4E5F6706: "天司长的战气",   // SKILL_172_02
+	0x51C115D2: "超终极精准躲避",  // SKILL_235_00
+	0xCAC6AFF2: "万能药",     // SKILL_023_00
+	0xD0A1C6E5: "攻击机会",    // SKILL_112_00
+	0xD3B8C21F: "终极钳蟹因子",  // SKILL_164_00
+	0xD40D1E9B: "天司长的灵威",   // SKILL_172_00
+	0xEE85CD1F: "狂战士",     // SKILL_233_00
+}
+
+// LookupRuntimeHashName returns a verified localized name for a sigil or trait hash.
+func LookupRuntimeHashName(hash uint32, zh bool) string {
+	if zh {
+		if name, ok := runtimeNameCN[hash]; ok {
+			return name
+		}
+		return ""
+	}
+	if name, ok := runtimeNameEN[hash]; ok {
+		return name
+	}
+	return ""
 }
 
 func localizedRuntimeName(hash uint32) string {

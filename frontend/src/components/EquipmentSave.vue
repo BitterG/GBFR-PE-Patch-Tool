@@ -95,8 +95,13 @@ function traitOptions(index) {
   return index ? [{ hash: empty, displayName: t('equipment.empty') }, ...traits.value] : traits.value
 }
 
+function hashName(hash) {
+  return view.value?.names?.[hex(hash)] || hex(hash)
+}
+
 function label(item) {
-  const name = (item.weapon ? stones.value : sigils.value).find(option => option.hash === item.hash)?.displayName
+  const name = view.value?.names?.[hex(item.hash)]
+    || (item.weapon ? stones.value : sigils.value).find(option => option.hash === item.hash)?.displayName
   const prefix = item.weapon ? t('equipment.stone') : t('equipment.slot') + ' ' + item.slot
   return prefix + ' · ' + (name || hex(item.hash))
 }
@@ -122,12 +127,12 @@ function label(item) {
       </select>
       <div class="line">
         <span>{{ t(draft.weapon ? 'equipment.stone' : 'equipment.item') }}</span>
-        <SigilMemoryPicker v-model="draft.hash" :options="choices" :disabled="busy" :placeholder="hex(draft.hash)" @pick="pickItem" />
+        <SigilMemoryPicker v-model="draft.hash" :options="choices" :disabled="busy" :placeholder="hashName(draft.hash)" @pick="pickItem" />
         <input v-if="!draft.weapon" v-model.number="draft.level" type="number" min="1" :disabled="busy" aria-label="Lv">
       </div>
       <div v-for="(trait, index) in draft.traits" :key="index" class="line">
         <span>{{ t('equipment.trait') }} {{ index + 1 }}</span>
-        <SigilMemoryPicker v-model="trait.hash" :options="traitOptions(index)" :placeholder="hex(trait.hash)"
+        <SigilMemoryPicker v-model="trait.hash" :options="traitOptions(index)" :placeholder="hashName(trait.hash)"
           :disabled="busy || (!draft.weapon && (index === 0 || selected?.supportsSecondaryTrait === false))"
           @pick="option => trait.level = option.hash === empty ? 0 : option.maxLevel || 1" />
         <input v-model.number="trait.level" type="number" min="0" :disabled="busy || trait.hash === empty"
