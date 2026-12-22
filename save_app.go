@@ -102,9 +102,24 @@ func storedToQuestID(stored uint32) uint32 {
 
 // ── App save methods (bound to Wails) ──
 
+func defaultGBFRSaveDir() string {
+	localAppData := os.Getenv("LOCALAPPDATA")
+	if localAppData == "" {
+		return ""
+	}
+	dir := filepath.Join(localAppData, "GBFR", "Saved", "SaveGames")
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		return dir
+	}
+	return ""
+}
+
 // FindSaveFiles scans the default GBFR save directory
 func (a *App) FindSaveFiles() []SaveSlot {
-	gbfrFolder := filepath.Join(os.Getenv("LOCALAPPDATA"), "GBFR", "Saved", "SaveGames")
+	gbfrFolder := defaultGBFRSaveDir()
+	if gbfrFolder == "" {
+		return nil
+	}
 	entries, err := os.ReadDir(gbfrFolder)
 	if err != nil {
 		return nil

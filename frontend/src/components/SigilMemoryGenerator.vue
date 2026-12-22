@@ -6,6 +6,9 @@ import { matchText } from '../utils/matchText.js'
 import { checkSigilLegality } from '../utils/sigilLegality.js'
 import { clearHistory, deleteTemplate, history, pushHistory, renameTemplate, saveTemplate, templates } from '../utils/sigilMemoryStore.js'
 import SigilMemoryPicker from './SigilMemoryPicker.vue'
+import EquipmentSave from './EquipmentSave.vue'
+
+const equipmentMode = ref('inventory')
 
 const emit = defineEmits(['status'])
 
@@ -311,6 +314,13 @@ onMounted(async () => {
 
 <template>
   <div class="memory-sigil">
+    <div class="conn-left">
+      <button v-for="mode in ['inventory', 'edit']" :key="mode" class="btn"
+        :class="{ 'btn-cyan': equipmentMode === mode }" :aria-pressed="equipmentMode === mode"
+        :disabled="applying" @click="equipmentMode = mode">{{ t('equipment.' + mode) }}</button>
+    </div>
+    <EquipmentSave v-if="equipmentMode === 'edit'" />
+    <template v-else>
     <!-- Connection strip -->
     <div class="section conn-section">
       <div class="conn-row">
@@ -469,6 +479,7 @@ onMounted(async () => {
         </ul>
       </div>
     </div>
+    </template>
   </div>
 </template>
 

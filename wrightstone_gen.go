@@ -202,7 +202,8 @@ func (wg *WrightstoneGen) SelectWrightstoneInputSave() (string, error) {
 		return "", fmt.Errorf("Wails 上下文未初始化")
 	}
 	return runtime.OpenFileDialog(wg.ctx, runtime.OpenDialogOptions{
-		Title: "选择 GBFR 存档文件",
+		Title:            "选择 GBFR 存档文件",
+		DefaultDirectory: defaultGBFRSaveDir(),
 		Filters: []runtime.FileFilter{
 			{DisplayName: "GBFR 存档 (*.dat)", Pattern: "*.dat"},
 			{DisplayName: "所有文件 (*.*)", Pattern: "*.*"},
@@ -214,7 +215,7 @@ func (wg *WrightstoneGen) SelectWrightstoneOutputSave(defaultPath string) (strin
 	if wg.ctx == nil {
 		return "", fmt.Errorf("Wails 上下文未初始化")
 	}
-	defaultDir := ""
+	defaultDir := defaultGBFRSaveDir()
 	defaultName := ""
 	if defaultPath != "" {
 		defaultDir = filepath.Dir(defaultPath)
