@@ -9,6 +9,7 @@ import OfflineLoadoutEditor from './OfflineLoadoutEditor.vue'
 import WrightstoneGenerator from './WrightstoneGenerator.vue'
 import WrightstoneMemoryGenerator from './WrightstoneMemoryGenerator.vue'
 import SaveEditor from './SaveEditor.vue'
+import InventoryEditor from './InventoryEditor.vue'
 import BadgeUnlock from './BadgeUnlock.vue'
 import CharaStats from './CharaStats.vue'
 import MiscTools from './MiscTools.vue'
@@ -41,7 +42,7 @@ const tabGroups = [
     labelKey: 'tabGroups.gear',
     tabs: ['sigil', 'sigilMemory', 'sigilLoadout', 'offlineLoadout', 'wrightstone', 'wrightstoneMemory', 'summon', 'overlimit'],
   },
-  { id: 'data', labelKey: 'tabGroups.data', tabs: ['chara', 'save', 'badge'] },
+  { id: 'data', labelKey: 'tabGroups.data', tabs: ['chara', 'inventory', 'save', 'badge'] },
 ]
 // 常驻（不折叠）tab，直接显示在分组旁。
 const pinnedTabs = ['monster', 'autoChat', 'latency', 'misc']
@@ -324,6 +325,10 @@ function showStatus(msg, type) {
 
     <main v-else-if="activeTab === 'chara'" class="container" style="--wails-draggable:no-drag">
       <CharaStats @status="showStatus" />
+    </main>
+
+    <main v-else-if="activeTab === 'inventory'" class="container" style="--wails-draggable:no-drag">
+      <InventoryEditor />
     </main>
 
     <main v-else-if="activeTab === 'save'" class="container" style="--wails-draggable:no-drag">

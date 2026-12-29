@@ -1,0 +1,18 @@
+{
+  "inventory": {
+    "search": "Search by English or Chinese name, or item ID",
+    "refresh": "Refresh inventory",
+    "loading": "Reading…",
+    "start": "Load a save in single-player mode, enter town, then refresh your inventory.",
+    "empty": "No matches. Only recognized items already registered in your inventory appear here.",
+    "select": "Select an item on the left.",
+    "current": "Current quantity",
+    "readOnly": "Read only",
+    "overLimit": "This stack exceeds the editor's limit of 999. Editing is disabled to prevent an accidental reduction.",
+    "target": "New quantity (0–999)",
+    "apply": "Update this item",
+    "writing": "Writing…",
+    "done": "Verified {name} changed from {from} to {to}.",
+    "hint": "Changes affect live inventory. Reopen Inventory to check the result. Reloading may undo it. Back up your save first and avoid editing during transitions or saves."
+  }
+}
