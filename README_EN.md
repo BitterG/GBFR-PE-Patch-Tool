@@ -33,6 +33,7 @@ The top navigation bar organizes features into collapsible groups (**Language**,
 ### Stats & Data
 
 - **Character Statistics** — Connect to the running game to view and batch-edit character usage counts.
+- **Inventory** — Back up your save first. In town in single-player mode, refresh inventory, search by English or Chinese name or ID, then set one existing entry to 0–999. Stacks above 999 are read-only. Reopen Inventory to see the result. Reloading may undo the change.
 - **Quest Clears** — Scans save slots and displays quest clear counts and save summaries.
 - **Unlock Titles** — View and unlock titles/badges in your save file.
 
